@@ -1,7 +1,7 @@
 name: Release
 
-# Uma tag como v0.3.0 compila no Windows e publica o .zip. A tag pode vir de um
-# `git push` ou de uma versão criada na página do GitHub.
+# A tag like v0.3.0 builds on Windows and publishes the .zip. The tag can come
+# from `git push` or from a release created on the GitHub page.
 on:
   push:
     tags: ["v*"]
@@ -24,9 +24,9 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: ./.github/package.sh
-      - name: Conferir se a tag bate com a versão
+      - name: Check that the tag matches the version
         run: test "$TAG" = "v$(cat dist/version)"
-      - name: Publicar
+      - name: Publish
         run: |
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --verify-tag \

@@ -2,71 +2,66 @@
 
 # Penumbra
 
-Filtro escuro transparente para Windows 10 e 11. Ele escurece a tela além do
-que o brilho do Windows e do monitor permite, e você continua clicando em tudo
-normalmente.
+A transparent dark filter for Windows 10 and 11. It dims your screen below the
+minimum brightness of Windows and your monitor, and you can still click on
+everything behind it.
 
-[English](README.en.md)
+[Português](README.pt-BR.md)
 
-![Painel do Penumbra com um monitor e duas áreas](assets/painel.png)
+![Penumbra panel with one monitor and two areas](assets/painel.png)
 
-- Escurece monitores inteiros ou só um pedaço da tela, cada um com seu nível.
-- Fica na bandeja e pode iniciar com o Windows.
-- É um `.exe` de menos de 1 MB, sem instalação e sem acesso à internet.
+- Dims whole monitors or just part of the screen, each with its own level.
+- Lives in the system tray and can start with Windows.
+- A single `.exe` under 1 MB, with no installer and no internet access.
 
-## Baixar
+The interface is in Brazilian Portuguese for now.
 
-Baixe o `.zip` na [página da versão mais recente](https://github.com/MatheusLobo/penumbra/releases/latest)
-e extraia em uma pasta fixa.
+## Download
 
-O executável ainda não é assinado, então o Windows pode mostrar um aviso do
-SmartScreen na primeira vez. O `.zip` é compilado pelo GitHub Actions a partir
-deste código.
+Get the `.zip` from the [latest release](https://github.com/MatheusLobo/penumbra/releases/latest)
+and extract it to a permanent folder.
 
-## Como usar
+The executable is not signed yet, so Windows may show a SmartScreen warning the
+first time. The `.zip` is built by GitHub Actions from this code.
 
-1. Abra o `penumbra.exe`.
-2. Escolha o que escurecer:
-   - **Um monitor inteiro:** ligue a chave do monitor.
-   - **Só um pedaço da tela:** clique em **Nova área** e arraste o mouse.
-3. Use o slider de cada cartão para escurecer de 0% a 95%.
-4. Para mover uma área ou mudar o tamanho, clique em **Ajustar**, arraste a área
-   ou as bordas e aperte Enter.
-5. Aperte **Ctrl + Alt + P** para pausar ou retomar todos os filtros.
+## How to use
 
-Fechar a janela só esconde o painel: o Penumbra continua na bandeja, ao lado do
-relógio. Clique no ícone da lua para abrir o painel, ou com o botão direito para
-ligar filtros, pausar ou sair.
+1. Open `penumbra.exe`.
+2. Turn on a monitor's switch, or click **Nova área** (new area) and drag the
+   mouse over part of the screen.
+3. Use each slider to dim from 0% to 95%.
+4. Click **Ajustar** (adjust) to move or resize an area, then press Enter.
+5. Press **Ctrl + Alt + P** to pause or resume every filter.
 
-Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Ele
-começa na bandeja com os filtros pausados: aperte **Ctrl + Alt + P** para ligar
-todos como estavam. Se o `penumbra.exe` mudar de pasta, é preciso ligar a opção de
-novo.
+Closing the window only hides the panel. Click the moon icon in the tray to open
+it again, or right-click the icon and choose **Sair** to quit. To start Penumbra
+automatically, turn on **Iniciar com o Windows** (start with Windows). It starts in
+the tray with the filters paused: press **Ctrl + Alt + P** to turn them on as you
+left them.
 
-Ao sair e abrir o programa de novo, tudo volta como estava. As escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
+Penumbra remembers your choices in `%APPDATA%\Penumbra\settings.json`.
 
-Onde uma área passa por cima de um monitor escurecido, vale o nível da área. Uma
-área em 0% deixa aquele pedaço claro e o resto escuro.
+Where an area overlaps a dimmed monitor, the area's level applies. An area at 0%
+keeps that part bright while the rest stays dark.
 
-O limite de 95% é proposital: a tela nunca fica totalmente preta.
+The 95% limit is on purpose: the screen never goes completely black.
 
-## Limitações conhecidas
+## Known limitations
 
-- O filtro escurece a imagem, mas não reduz a luz de fundo do monitor.
-- O cursor do mouse continua com o brilho normal.
-- O Menu Iniciar e a Central de Notificações do Windows 11 podem aparecer por
-  cima do filtro.
-- A tela do UAC, a de bloqueio e jogos em tela cheia exclusiva não são escurecidos.
-- Capturas de tela podem sair escurecidas.
+- The filter darkens the image but does not reduce the monitor's backlight.
+- The mouse cursor keeps its normal brightness.
+- The Windows 11 Start menu and notification center may appear above the filter.
+- The UAC prompt, the lock screen and exclusive fullscreen games are not dimmed.
+- Screenshots may come out darkened.
 
-## Próximos passos
+## What's next
 
-- [ ] Atalhos personalizáveis para ligar, clarear e escurecer
-- [ ] Controle global, para todos os filtros de uma vez
+- [ ] Customizable shortcuts to toggle, brighten and dim
+- [ ] One control for every filter at once
 
-## Desenvolvimento
+## Development
 
-É preciso ter o [Rust](https://rustup.rs) instalado.
+You need [Rust](https://rustup.rs).
 
 ```
 cargo test
@@ -74,28 +69,28 @@ cargo run
 cargo build --release
 ```
 
-| Arquivo | Conteúdo |
+| File | Contents |
 |---|---|
-| `src/level.rs` | Regras do nível de escurecimento |
-| `src/geometry.rs` | Cálculos com retângulos |
-| `src/settings.rs` | As escolhas salvas em JSON |
-| `src/native/panel.rs` | O painel de controle |
-| `src/native/tray.rs` | O ícone na bandeja e o menu dele |
-| `src/native/autostart.rs` | O início junto com o Windows |
-| `src/native/theme.rs` | Cores e desenho dos controles |
-| `src/native/overlay.rs` | A janela do filtro e o ajuste com o mouse |
-| `src/native/selector.rs` | A tela para desenhar uma área |
-| `src/native/monitors.rs` | A lista de monitores |
+| `src/level.rs` | Dimming level rules |
+| `src/geometry.rs` | Rectangle math |
+| `src/settings.rs` | Choices saved as JSON |
+| `src/native/panel.rs` | The control panel |
+| `src/native/tray.rs` | The tray icon and its menu |
+| `src/native/autostart.rs` | Starting with Windows |
+| `src/native/theme.rs` | Colors and control drawing |
+| `src/native/overlay.rs` | The filter window and adjusting it with the mouse |
+| `src/native/selector.rs` | The screen for drawing an area |
+| `src/native/monitors.rs` | The list of monitors |
 
-`level.rs`, `geometry.rs` e `settings.rs` não dependem do Windows, então
-`cargo test` funciona em qualquer sistema.
+`level.rs`, `geometry.rs` and `settings.rs` do not depend on Windows, so
+`cargo test` runs on any system.
 
-Encontrou um problema ou tem uma ideia? Abra uma
-[issue](https://github.com/MatheusLobo/penumbra/issues). Para problemas, conte a
-versão do Windows e quantos monitores você usa.
+Found a problem or have an idea? Open an
+[issue](https://github.com/MatheusLobo/penumbra/issues). For problems, include
+your Windows version and how many monitors you use.
 
-As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
+See the [changelog](CHANGELOG.md) for what changed in each version.
 
-## Licença
+## License
 
 [MIT](LICENSE)
