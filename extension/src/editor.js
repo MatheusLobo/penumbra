@@ -60,22 +60,28 @@
     return node;
   }
 
+  // Cada mudança é salva na hora. Assim a área não se perde se a pessoa abrir o
+  // painel ou sair da página sem clicar em "Pronto".
+  const send = (type, area) => chrome.runtime.sendMessage({ type, area });
+
   let close = null;
+  /** Fecha sem desfazer nada. O painel usa ao abrir, para os dois não brigarem. */
+  globalThis.penumbraLiteCloseEditor = () => close?.();
 
   /** `area` sem `rect` é uma área nova, que a pessoa ainda vai desenhar. */
   globalThis.penumbraLiteEdit = (state, area) => {
     close?.();
-    const original = core.pieces(state);
+    const original = area.rect && { ...area };
 
     const box = element("div", { className: "box" });
     box.append(...GRIPS.map((grip) => element("div", { className: `grip ${grip}` })));
     const slider = element("input", { type: "range", min: 0, max: core.MAX_LEVEL, value: area.level });
     const output = element("output");
-    const cancel = element("button", { textContent: t("cancel"), onclick: () => finish(false) });
+    const cancel = element("button", { textContent: t("cancel"), onclick: undo });
     const done = element("button", {
       className: "primary",
       textContent: t("done"),
-      onclick: () => finish(true),
+      onclick: () => close(),
     });
     const hint = element("p", { textContent: t("drawHint") });
     const level = element("label", {}, element("span", { textContent: t("level") }), slider, output);
@@ -125,17 +131,23 @@
       else area.rect = core.move(drag.rect, dx, dy);
       draw();
     });
+    const save = () => {
+      const { placed, ...result } = area;
+      send("save-area", result);
+    };
     const endDrag = () => {
       if (!drag) return;
       drag = null;
+      if (area.placed) save();
       if (area.placed || !area.rect) return;
       const { left, top, right, bottom } = area.rect;
       // Um clique sem arrastar não cria uma área: a pessoa pode tentar de novo.
       if (right - left < min().x || bottom - top < min().y) {
         area.rect = null;
-        globalThis.penumbraLite.apply(original);
+        globalThis.penumbraLite.apply(core.pieces(state));
       } else {
         area.placed = true;
+        save();
       }
       draw();
       if (area.placed) slider.focus();
@@ -147,6 +159,7 @@
       area.level = core.clampLevel(slider.value);
       draw();
     });
+    slider.addEventListener("change", save);
 
     dialog.addEventListener("keydown", (event) => {
       // Os atalhos do site não devem reagir ao que é digitado aqui.
@@ -154,7 +167,7 @@
       if (!area.placed) return;
       if (event.key === "Enter" && event.target.localName !== "button") {
         event.preventDefault();
-        finish(true);
+        close();
       }
       const arrow = ARROWS[event.key];
       if (!arrow || event.target === slider) return;
@@ -164,23 +177,26 @@
         ? core.resize(area.rect, "se", dx, dy, min())
         : core.move(area.rect, dx, dy);
       draw();
+      save();
     });
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      finish(false);
+      undo();
     });
 
-    function finish(keep) {
+    close = () => {
       close = null;
       host.remove();
-      if (keep) {
-        const { placed, ...result } = area;
-        chrome.runtime.sendMessage({ type: "save-area", area: result });
-      } else {
-        globalThis.penumbraLite.apply(original);
-      }
+      if (!area.placed) globalThis.penumbraLite.apply(core.pieces(state));
+    };
+
+    /** Volta ao que era antes: a área como estava, ou nenhuma se ela é nova. */
+    function undo() {
+      if (original) send("save-area", original);
+      else if (area.placed) send("remove-area", area);
+      close();
+      globalThis.penumbraLite.apply(core.pieces(state));
     }
-    close = () => finish(false);
 
     area.placed = Boolean(area.rect);
     draw();

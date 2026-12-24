@@ -2,7 +2,7 @@
 import "./core.js";
 import { isMulti, isPaused, load, save, setMulti, setPaused } from "./store.js";
 
-const { MAX_LEVEL, clampLevel, nextNumber } = globalThis.PenumbraCore;
+const { MAX_LEVEL, clampLevel, nextNumber, withoutArea } = globalThis.PenumbraCore;
 const NEW_AREA_LEVEL = 60;
 const ALL_SITES = { origins: ["<all_urls>"] };
 
@@ -79,7 +79,7 @@ function areaCard(area) {
   card.querySelector("small").textContent = `${width} × ${height}`;
   card.querySelector(".adjust").addEventListener("click", () => edit({ ...area, enabled: true }));
   card.querySelector(".remove").addEventListener("click", () => {
-    state.areas = state.areas.filter((other) => other !== area);
+    state = withoutArea(state, area);
     renderFilters();
     store();
   });
@@ -136,13 +136,19 @@ function setupMulti() {
   });
 }
 
-/** O tamanho da página, ou nada quando o navegador não deixa entrar nela. */
-async function measure() {
+/**
+ * Fecha o ajuste com o mouse, se estiver aberto, e devolve o tamanho da página.
+ * Não devolve nada quando o navegador não deixa entrar nela.
+ */
+async function enterPage() {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       injectImmediately: true,
-      func: () => ({ width: innerWidth, height: innerHeight }),
+      func: () => {
+        globalThis.penumbraLiteCloseEditor?.();
+        return { width: innerWidth, height: innerHeight };
+      },
     });
     return result;
   } catch {
@@ -154,7 +160,7 @@ async function start() {
   document.documentElement.lang = chrome.i18n.getUILanguage();
   translate(document);
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  viewport = await measure();
+  viewport = await enterPage();
   if (!viewport) {
     $("unsupported").hidden = false;
     return;

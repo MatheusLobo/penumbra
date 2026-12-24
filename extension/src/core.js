@@ -91,6 +91,11 @@
     return { ...state, areas };
   }
 
+  const withoutArea = (state, { number }) => ({
+    ...state,
+    areas: state.areas.filter((area) => area.number !== number),
+  });
+
   globalThis.PenumbraCore = {
     MAX_LEVEL,
     MIN_SIZE,
@@ -102,5 +107,6 @@
     pieces,
     nextNumber,
     withArea,
+    withoutArea,
   };
 })();

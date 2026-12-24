@@ -6,7 +6,7 @@ import { TAB_PREFIX, forgetTab, isPaused, load, moveTab, save, setPaused } from 
 
 const HIDDEN_TABS_DELAY = 250;
 
-const { emptyState, pieces, withArea } = globalThis.PenumbraCore;
+const { emptyState, pieces, withArea, withoutArea } = globalThis.PenumbraCore;
 
 const run = async (tabId, func, ...args) => {
   const [{ result }] = await chrome.scripting.executeScript({
@@ -82,8 +82,8 @@ async function updateAll(mayNeedClearing) {
   for (const { id } of await chrome.tabs.query({ active: true })) update(id, mayNeedClearing);
 }
 
-chrome.storage.onChanged.addListener((changes) => {
-  for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
+chrome.storage.onChanged.addListener((updates) => {
+  for (const [key, { oldValue, newValue }] of Object.entries(updates)) {
     if (key === "paused" || key === "multi") updateAll(true);
     if (key === "shared") updateAll(pieces(oldValue ?? emptyState()).length > 0);
     if (key.startsWith(TAB_PREFIX) && newValue) update(Number(key.slice(TAB_PREFIX.length)), true);
@@ -106,13 +106,16 @@ chrome.commands.onCommand.addListener(async (command) => {
 });
 
 // O ajuste com o mouse acontece na página, que não sabe em qual aba está.
-chrome.runtime.onMessage.addListener((message, { tab }) => {
-  if (message.type === "save-area" && tab) saveArea(tab.id, message.area);
-});
+const changes = { "save-area": withArea, "remove-area": withoutArea };
 
-async function saveArea(tabId, area) {
-  await save(tabId, withArea(await load(tabId), area));
-}
+// Uma mudança por vez, para uma não apagar a outra.
+let changing = Promise.resolve();
+chrome.runtime.onMessage.addListener(({ type, area }, { tab }) => {
+  if (!tab || !Object.hasOwn(changes, type)) return;
+  changing = changing
+    .then(async () => save(tab.id, changes[type](await load(tab.id), area)))
+    .catch(console.error);
+});
 
 // Depois de instalar ou atualizar, as abas abertas podem ter um filtro da versão
 // anterior, que não responde mais.

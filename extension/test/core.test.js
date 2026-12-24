@@ -66,9 +66,10 @@ test("redimensionar respeita o tamanho mínimo e a janela", () => {
   assert.deepEqual(core.resize(start, "e", -9, 9, min), rect(0.25, 0.25, 0.375, 0.5));
 });
 
-test("troca a área de mesmo número e acrescenta as novas", () => {
+test("troca a área de mesmo número e acrescenta ou tira as outras", () => {
   const one = state(null, area(1, 10, 0, 0, 1, 1));
   assert.equal(core.nextNumber(one), 2);
   assert.equal(core.withArea(one, area(1, 30, 0, 0, 1, 1)).areas[0].level, 30);
   assert.equal(core.withArea(one, area(2, 30, 0, 0, 1, 1)).areas.length, 2);
+  assert.deepEqual(core.withoutArea(one, { number: 1 }).areas, []);
 });
