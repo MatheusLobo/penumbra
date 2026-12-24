@@ -14,6 +14,9 @@ normalmente.
 - Fica na bandeja e pode iniciar com o Windows.
 - É um `.exe` de menos de 1 MB, sem instalação e sem acesso à internet.
 
+Quer escurecer só as páginas do navegador? Veja o
+[Penumbra Lite](extension/README.md), para Chrome e Firefox.
+
 ## Baixar
 
 Baixe o `.zip` na [página da versão mais recente](https://github.com/MatheusLobo/penumbra/releases/latest)

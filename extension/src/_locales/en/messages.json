@@ -1,0 +1,77 @@
+{
+  "description": {
+    "message": "Dims the whole page or just part of it, at the level you choose."
+  },
+  "togglePause": {
+    "message": "Pause or resume every filter"
+  },
+  "title": {
+    "message": "What do you want to dim?"
+  },
+  "wholePage": {
+    "message": "Whole page"
+  },
+  "onThisTab": {
+    "message": "Only in this tab"
+  },
+  "onEveryTab": {
+    "message": "In every tab"
+  },
+  "area": {
+    "message": "Area $1"
+  },
+  "levelOf": {
+    "message": "Level of $1"
+  },
+  "adjust": {
+    "message": "Adjust"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "newArea": {
+    "message": "New area"
+  },
+  "pause": {
+    "message": "Pause filters"
+  },
+  "resume": {
+    "message": "Resume filters"
+  },
+  "shortcut": {
+    "message": "$1 pauses everything at once."
+  },
+  "multi": {
+    "message": "Separate tabs"
+  },
+  "multiText": {
+    "message": "Each tab keeps its own filter, right where you left it."
+  },
+  "permissionText": {
+    "message": "Permission is needed to keep the filter when the page changes."
+  },
+  "allow": {
+    "message": "Allow"
+  },
+  "unsupportedTitle": {
+    "message": "This page can't be dimmed"
+  },
+  "unsupportedText": {
+    "message": "The browser protects its own pages and the extension store. Open a website and try again."
+  },
+  "editorTitle": {
+    "message": "Adjust the area"
+  },
+  "drawHint": {
+    "message": "Drag the mouse to mark the area."
+  },
+  "level": {
+    "message": "Level"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "done": {
+    "message": "Done"
+  }
+}

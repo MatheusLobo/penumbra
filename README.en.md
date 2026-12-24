@@ -16,6 +16,9 @@ everything behind it.
 
 The interface is in Brazilian Portuguese for now.
 
+Only need to dim web pages? See [Penumbra Lite](extension/README.en.md), for Chrome
+and Firefox.
+
 ## Download
 
 Get the `.zip` from the [latest release](https://github.com/MatheusLobo/penumbra/releases/latest)

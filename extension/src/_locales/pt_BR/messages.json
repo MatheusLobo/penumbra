@@ -1,0 +1,77 @@
+{
+  "description": {
+    "message": "Escurece a página inteira ou só um pedaço dela, com o nível que você escolher."
+  },
+  "togglePause": {
+    "message": "Pausar ou retomar todos os filtros"
+  },
+  "title": {
+    "message": "O que você quer escurecer?"
+  },
+  "wholePage": {
+    "message": "Página inteira"
+  },
+  "onThisTab": {
+    "message": "Só nesta aba"
+  },
+  "onEveryTab": {
+    "message": "Em todas as abas"
+  },
+  "area": {
+    "message": "Área $1"
+  },
+  "levelOf": {
+    "message": "Nível de $1"
+  },
+  "adjust": {
+    "message": "Ajustar"
+  },
+  "remove": {
+    "message": "Remover"
+  },
+  "newArea": {
+    "message": "Nova área"
+  },
+  "pause": {
+    "message": "Pausar filtros"
+  },
+  "resume": {
+    "message": "Retomar filtros"
+  },
+  "shortcut": {
+    "message": "$1 pausa tudo na hora."
+  },
+  "multi": {
+    "message": "Multiabas"
+  },
+  "multiText": {
+    "message": "Cada aba guarda o próprio filtro, no lugar em que você deixou."
+  },
+  "permissionText": {
+    "message": "Falta permissão para manter o filtro quando a página muda."
+  },
+  "allow": {
+    "message": "Permitir"
+  },
+  "unsupportedTitle": {
+    "message": "Esta página não pode ser escurecida"
+  },
+  "unsupportedText": {
+    "message": "O navegador protege as páginas dele e a loja de extensões. Abra um site e tente de novo."
+  },
+  "editorTitle": {
+    "message": "Ajustar a área"
+  },
+  "drawHint": {
+    "message": "Arraste o mouse para marcar a área."
+  },
+  "level": {
+    "message": "Nível"
+  },
+  "cancel": {
+    "message": "Cancelar"
+  },
+  "done": {
+    "message": "Pronto"
+  }
+}
