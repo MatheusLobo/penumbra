@@ -16,6 +16,9 @@ everything behind it.
 
 The app is in English, or in Portuguese when Windows is in Portuguese.
 
+Only need to dim web pages? See [Penumbra Lite](extension/README.md), for Chrome
+and Firefox.
+
 ## Download
 
 Get the `.zip` from the [latest release](https://github.com/MatheusLobo/penumbra/releases/latest)

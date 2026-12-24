@@ -1,0 +1,16 @@
+{
+  "name": "penumbra-lite",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test",
+    "lint": "npm run build && web-ext lint -s dist/firefox --warnings-as-errors",
+    "package": "npm run build && web-ext build -s dist/chrome -a dist -n penumbra-lite-chrome-{version}.zip && web-ext build -s dist/firefox -a dist -n penumbra-lite-firefox-{version}.zip"
+  },
+  "devDependencies": {
+    "web-ext": "^10.10.0"
+  }
+}

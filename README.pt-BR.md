@@ -17,6 +17,9 @@ normalmente.
 O app aparece em português quando o Windows está em português, e em inglês nos
 demais idiomas.
 
+Quer escurecer só as páginas do navegador? Veja o
+[Penumbra Lite](extension/README.pt-BR.md), para Chrome e Firefox.
+
 ## Baixar
 
 Baixe o `.zip` na [página da versão mais recente](https://github.com/MatheusLobo/penumbra/releases/latest)

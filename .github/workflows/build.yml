@@ -25,3 +25,23 @@ jobs:
           name: penumbra
           path: dist
           if-no-files-found: error
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: penumbra-lite
+          path: extension/dist/*.zip
+          if-no-files-found: error

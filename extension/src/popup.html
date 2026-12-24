@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Penumbra Lite</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main id="controls" hidden>
+      <h1 data-i18n="title"></h1>
+
+      <section id="permission" class="card notice" hidden>
+        <p data-i18n="permissionText"></p>
+        <button id="allow" class="primary" data-i18n="allow"></button>
+      </section>
+
+      <div id="filters"></div>
+
+      <div class="actions">
+        <button id="new-area" class="primary" data-i18n="newArea"></button>
+        <button id="pause"></button>
+      </div>
+      <p id="shortcut" class="muted" hidden></p>
+
+      <section class="card">
+        <label class="row">
+          <input id="multi" type="checkbox" role="switch" />
+          <span class="name">
+            <strong data-i18n="multi"></strong>
+            <small data-i18n="multiText"></small>
+          </span>
+        </label>
+      </section>
+    </main>
+
+    <main id="unsupported" hidden>
+      <h1 data-i18n="unsupportedTitle"></h1>
+      <p class="muted" data-i18n="unsupportedText"></p>
+    </main>
+
+    <template id="filter">
+      <section class="card">
+        <label class="row">
+          <input type="checkbox" role="switch" />
+          <span class="name"><strong></strong><small></small></span>
+          <output></output>
+        </label>
+        <input type="range" min="0" />
+        <div class="actions">
+          <button class="adjust" data-i18n="adjust"></button>
+          <button class="remove" data-i18n="remove"></button>
+        </div>
+      </section>
+    </template>
+  </body>
+</html>
