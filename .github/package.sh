@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta em `dist/` o .zip da versão, o SHA-256 e as notas do CHANGELOG.
+# Puts the version's .zip, its SHA-256 and the CHANGELOG notes in `dist/`.
 set -euo pipefail
 
 version=$(sed -n 's/^version = "\(.*\)".*/\1/p' Cargo.toml | head -n 1)
@@ -17,7 +17,7 @@ awk -v version="$version" '
   found
 ' CHANGELOG.md > dist/notes.md
 if ! grep -q '[^[:space:]]' dist/notes.md; then
-  echo "O CHANGELOG.md não tem notas para a versão $version" >&2
+  echo "CHANGELOG.md has no notes for version $version" >&2
   exit 1
 fi
 echo "$version" > dist/version

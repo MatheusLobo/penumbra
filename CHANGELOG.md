@@ -1,25 +1,26 @@
-# Mudanças
+# Changelog
 
 ## 0.3.1
 
-- Ao iniciar com o Windows, os filtros começam pausados. Ctrl + Alt + P liga
-  todos como estavam.
-- Com os filtros pausados, as chaves ficam apagadas, e clicar em uma retoma todos.
+- When starting with Windows, filters begin paused. Ctrl + Alt + P turns them
+  all on as you left them.
+- While filters are paused, their switches look off, and clicking one resumes
+  every filter.
 
 ## 0.3.0
 
-- Ícone na bandeja, com menu para ligar filtros, criar áreas, pausar e sair.
-- Fechar a janela só esconde o painel.
-- Opção de iniciar com o Windows.
+- Tray icon with a menu to toggle filters, create areas, pause and quit.
+- Closing the window only hides the panel.
+- Option to start with Windows.
 
 ## 0.2.0
 
-- Limite de escurecimento de 95%, antes 85%.
-- Painel redesenhado e ícone próprio.
-- Ctrl + Alt + P pausa e retoma todos os filtros.
-- Monitores, áreas e níveis são lembrados.
+- Dimming limit raised from 85% to 95%.
+- Redesigned panel and a new icon.
+- Ctrl + Alt + P pauses and resumes every filter.
+- Monitors, areas and levels are remembered.
 
 ## 0.1.0
 
-- Filtro por monitor, cada um com seu nível.
-- Áreas desenhadas com o mouse, que podem ser movidas e redimensionadas.
+- One filter per monitor, each with its own level.
+- Areas drawn with the mouse, which can be moved and resized.

@@ -1,77 +1,72 @@
 # Penumbra Lite
 
-A versão do [Penumbra](../README.md) para o Chrome e o Firefox. Ela escurece as
-páginas da web, e você continua clicando em tudo normalmente.
+[Penumbra](../README.md) for Chrome and Firefox. It dims web pages, and you can
+still click on everything behind the filter.
 
-[English](README.en.md)
+[Português](README.pt-BR.md)
 
-<img src="../assets/lite.png" width="340" alt="Painel do Penumbra Lite com a página inteira e uma área">
+<img src="../assets/lite.png" width="340" alt="Penumbra Lite panel with the whole page and one area">
 
-- Escurece a página inteira ou só um pedaço dela, cada um com seu nível.
-- Vale para todas as abas. Com **Multiabas**, cada aba guarda o próprio filtro.
-- Não acessa a internet nem guarda os sites que você visita.
+- Dims the whole page or just part of it, each with its own level.
+- Applies to every tab. With **Separate tabs**, each tab keeps its own filter.
+- No internet access, and it does not store the sites you visit.
 
-## Instalar
+The interface is in English and Brazilian Portuguese.
 
-A extensão ainda não está nas lojas. Para testar, monte as pastas com o
-[Node.js](https://nodejs.org) 22 ou mais novo:
+## Install
+
+The extension is not in the stores yet. To try it, build the folders with
+[Node.js](https://nodejs.org) 22 or newer:
 
 ```
 cd extension
 npm run build
 ```
 
-**Chrome, Edge, Brave e outros baseados no Chromium** (versão 120 ou mais nova)
+**Chrome, Edge, Brave and other Chromium browsers** (120 or newer): open
+`chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and
+choose `dist/chrome`. Keep the folder, because the browser runs from it.
 
-1. Abra `chrome://extensions` e ligue o **Modo do desenvolvedor**.
-2. Clique em **Carregar sem compactação** e escolha a pasta `dist/chrome`.
+**Firefox** (142 or newer): open `about:debugging#/runtime/this-firefox`, click
+**Load Temporary Add-on** and choose `dist/firefox/manifest.json`. Firefox removes
+it when it closes, because it only keeps extensions signed by Mozilla.
 
-Não apague a pasta depois, porque o navegador usa os arquivos dela.
+## How to use
 
-**Firefox** (versão 142 ou mais nova)
+1. Click the moon icon. If you can't see it, look in the extensions menu.
+2. Turn on **Whole page**, or click **New area** and drag the mouse.
+3. Choose a level from 0% to 95%.
+4. Click **Adjust** to move or resize an area. Enter confirms and Esc undoes it.
+   The arrow keys also move the area.
+5. Press **Alt + P** to pause or resume everything. You can change this shortcut
+   in the browser's extensions page.
 
-1. Abra `about:debugging#/runtime/this-firefox`.
-2. Clique em **Carregar extensão temporária** e escolha o `manifest.json` da
-   pasta `dist/firefox`.
+Where an area overlaps a dimmed page, the area's level applies. An area at 0% keeps
+that part bright while the rest stays dark.
 
-O Firefox remove a extensão ao fechar, porque só mantém as que a Mozilla assinou.
+### Separate tabs
 
-## Como usar
+When this is off, every tab has the same filter, and it is still there when you
+reopen the browser.
 
-1. Clique no ícone da lua. Se ele não aparecer, procure no menu de extensões.
-2. Ligue **Página inteira**, ou clique em **Nova área** e arraste o mouse.
-3. Escolha o nível, de 0% a 95%.
-4. Para mover uma área ou mudar o tamanho, clique em **Ajustar**. Enter confirma
-   e Esc cancela. As setas do teclado também movem a área.
-5. Aperte **Alt + P** para pausar ou retomar tudo. O navegador permite
-   trocar esse atalho na página de extensões.
+When it is on, each tab starts with the common filter and gets its own
+once you change something in it. That filter survives reloads and moving to another
+site, and is forgotten when the tab or the browser closes.
 
-Onde uma área passa por cima da página escurecida, vale o nível da área. Uma área
-em 0% deixa aquele pedaço claro e o resto escuro.
+## Known limitations
 
-### Multiabas
+- Browser toolbars, internal pages and the extension store are not dimmed. Use the
+  [Windows app](../README.md) for that.
+- The scrollbar and the mouse cursor keep their normal brightness.
+- An area is fixed to the window and does not scroll with the text.
 
-Desligada, o filtro é o mesmo em todas as abas e continua lá quando você abre o
-navegador de novo.
+## Permissions
 
-Ligada, cada aba começa com o filtro comum e passa a ter o seu quando você muda
-alguma coisa nela. Ele continua ao recarregar e ao mudar de site, e é esquecido
-quando a aba ou o navegador fecha.
+The browser warns that the extension can read and change data on all sites. It needs
+that to draw the filter on any page. The code does not read page content or send
+anything. Your choices stay in your browser.
 
-## Limitações conhecidas
-
-- As barras do navegador, as páginas internas dele e a loja de extensões não são
-  escurecidas. Para isso, use o [app para Windows](../README.md).
-- A barra de rolagem e o cursor do mouse continuam com o brilho normal.
-- A área fica presa à janela, e não ao texto: ela não acompanha a rolagem.
-
-## Permissões
-
-O navegador avisa que a extensão pode ler e alterar dados em todos os sites. Isso
-é necessário para desenhar o filtro em qualquer página. O código não lê o conteúdo
-das páginas e não envia nada. O que você escolhe fica só no seu navegador.
-
-## Desenvolvimento
+## Development
 
 ```
 npm install
@@ -80,14 +75,18 @@ npm run lint
 npm run package
 ```
 
-`npm run package` cria os `.zip` para as lojas em `dist`.
+`npm run package` creates the store `.zip` files in `dist`.
 
-| Arquivo | Conteúdo |
+| File | Contents |
 |---|---|
-| `src/core.js` | Regras do nível e cálculos com retângulos |
-| `src/store.js` | As escolhas salvas |
-| `src/background.js` | Decide em quais abas o filtro entra |
-| `src/page.js` | O filtro desenhado na página |
-| `src/editor.js` | Desenhar e ajustar uma área com o mouse |
-| `src/popup.*` | O painel |
-| `build.mjs` | Monta a versão de cada navegador |
+| `src/core.js` | Level rules and rectangle math |
+| `src/store.js` | Saved choices |
+| `src/background.js` | Decides which tabs get the filter |
+| `src/page.js` | The filter drawn on the page |
+| `src/editor.js` | Drawing and adjusting an area with the mouse |
+| `src/popup.*` | The panel |
+| `build.mjs` | Builds the version for each browser |
+
+## License
+
+[MIT](../LICENSE)
