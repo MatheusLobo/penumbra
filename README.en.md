@@ -35,7 +35,9 @@ first time. The `.zip` is built by GitHub Actions from this code.
 
 Closing the window only hides the panel. Click the moon icon in the tray to open
 it again, or right-click the icon and choose **Sair** to quit. To start Penumbra
-automatically, turn on **Iniciar com o Windows** (start with Windows).
+automatically, turn on **Iniciar com o Windows** (start with Windows). It starts in
+the tray with the filters paused: press **Ctrl + Alt + P** to turn them on as you
+left them.
 
 Where an area overlaps a dimmed monitor, the area's level applies. An area at 0%
 keeps that part bright while the rest stays dark.

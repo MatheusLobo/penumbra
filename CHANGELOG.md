@@ -1,5 +1,11 @@
 # Mudanças
 
+## 0.3.1
+
+- Ao iniciar com o Windows, os filtros começam pausados. Ctrl + Alt + P liga
+  todos como estavam.
+- Com os filtros pausados, as chaves ficam apagadas, e clicar em uma retoma todos.
+
 ## 0.3.0
 
 - Ícone na bandeja, com menu para ligar filtros, criar áreas, pausar e sair.

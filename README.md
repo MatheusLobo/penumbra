@@ -38,10 +38,12 @@ Fechar a janela só esconde o painel: o Penumbra continua na bandeja, ao lado do
 relógio. Clique no ícone da lua para abrir o painel, ou com o botão direito para
 ligar filtros, pausar ou sair.
 
-Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Se o
-`penumbra.exe` mudar de pasta, é preciso ligar a opção de novo.
+Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Ele
+começa na bandeja com os filtros pausados: aperte **Ctrl + Alt + P** para ligar
+todos como estavam. Se o `penumbra.exe` mudar de pasta, é preciso ligar a opção de
+novo.
 
-Ao sair e abrir de novo, tudo volta como estava. As escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
+Ao sair e abrir o programa de novo, tudo volta como estava. As escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
 
 Onde uma área passa por cima de um monitor escurecido, vale o nível da área. Uma
 área em 0% deixa aquele pedaço claro e o resto escuro.

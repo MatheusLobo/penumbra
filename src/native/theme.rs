@@ -31,6 +31,8 @@ pub enum Look {
     OnCard,
     SwitchOff,
     SwitchOn,
+    /// Ligado, mas sem efeito enquanto os filtros estão pausados.
+    SwitchPaused,
 }
 
 pub fn set_look(button: HWND, look: Look) {
@@ -161,7 +163,8 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
     let area = Rect::from(item.rcItem);
     let look = GetWindowLongPtrW(item.hwndItem, GWLP_USERDATA);
     let is = |other: Look| look == other as isize;
-    let on_card = is(Look::OnCard) || is(Look::SwitchOff) || is(Look::SwitchOn);
+    let switch = is(Look::SwitchOff) || is(Look::SwitchOn) || is(Look::SwitchPaused);
+    let on_card = switch || is(Look::OnCard);
     let behind = if on_card { CARD } else { BACKGROUND };
     let pressed = item.itemState & ODS_SELECTED != 0;
     let disabled = item.itemState & ODS_DISABLED != 0;
@@ -169,7 +172,7 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
 
     fill(dc, area, behind);
     let round = |inset: i32| {
-        if on_card && !is(Look::OnCard) {
+        if switch {
             area.height()
         } else {
             12 - inset
@@ -191,9 +194,9 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
     };
     rounded(dc, face, round(3), color, behind);
 
-    if is(Look::SwitchOff) || is(Look::SwitchOn) {
+    if switch {
         let size = face.height() - 6;
-        let left = if is(Look::SwitchOn) {
+        let left = if !is(Look::SwitchOff) {
             face.right - 3 - size
         } else {
             face.left + 3

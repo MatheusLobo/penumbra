@@ -172,7 +172,8 @@ pub fn open(visible: bool) -> io::Result<HWND> {
             pause: button(hwnd, "Pausar filtros", ID_PAUSE, Look::Secondary)?,
             autostart: button(hwnd, AUTOSTART_NAME, ID_AUTOSTART, Look::SwitchOff)?,
             starts_with_windows: autostart::is_enabled(),
-            paused: false,
+            // Ao iniciar com o Windows, a tela só escurece quando a pessoa pedir.
+            paused: !visible,
             hotkey_works: RegisterHotKey(
                 hwnd,
                 HOTKEY_PAUSE,
@@ -282,7 +283,12 @@ impl Row {
 
     /// Atualiza os controles e o filtro com o estado atual.
     fn refresh(&self, paused: bool) {
-        set_switch(self.switch, &self.name, self.enabled);
+        let look = match (self.enabled, paused) {
+            (false, _) => Look::SwitchOff,
+            (true, false) => Look::SwitchOn,
+            (true, true) => Look::SwitchPaused,
+        };
+        set_switch(self.switch, &self.name, look);
         self.overlay
             .apply((self.enabled && !paused).then_some(self.level));
     }
@@ -398,7 +404,7 @@ impl State {
         for (index, row) in self.rows.iter().enumerate() {
             let id = FIRST_ROW_ID + index * IDS_PER_ROW + ID_ENABLED;
             let text = format!("{}: {}%", row.name, row.level.percent());
-            items.push(command(id, &text, row.enabled));
+            items.push(command(id, &text, row.enabled && !self.paused));
         }
         let pause = format!("{}\tCtrl+Alt+P", self.pause_label());
         items.push(Item::Separator);
@@ -456,7 +462,8 @@ impl State {
         match action {
             ID_ENABLED => {
                 let row = &mut self.rows[index];
-                row.enabled = !row.enabled;
+                // Com tudo pausado, clicar em um filtro ligado retoma os filtros.
+                row.enabled = self.paused || !row.enabled;
                 if row.enabled {
                     self.paused = false;
                 } else if row.editing {
@@ -519,7 +526,12 @@ impl State {
             row.refresh(self.paused);
         }
         set_text(self.pause, self.pause_label());
-        set_switch(self.autostart, AUTOSTART_NAME, self.starts_with_windows);
+        let look = if self.starts_with_windows {
+            Look::SwitchOn
+        } else {
+            Look::SwitchOff
+        };
+        set_switch(self.autostart, AUTOSTART_NAME, look);
         self.tray.set_tip(if self.paused {
             "Penumbra (pausado)"
         } else {
@@ -799,7 +811,7 @@ impl State {
             name,
             DT_LEFT,
         );
-        let detail = "Abre direto na bandeja, ao lado do relógio, com os filtros como estavam.";
+        let detail = "Abre na bandeja, ao lado do relógio, com os filtros pausados.";
         theme::text(
             dc,
             normal,
@@ -1107,10 +1119,14 @@ unsafe fn control(
 }
 
 /// O texto da chave não aparece, mas é o que leitores de tela anunciam.
-fn set_switch(switch: HWND, name: &str, on: bool) {
-    let state = if on { "ligado" } else { "desligado" };
+fn set_switch(switch: HWND, name: &str, look: Look) {
+    let state = match look {
+        Look::SwitchOn => "ligado",
+        Look::SwitchPaused => "pausado",
+        _ => "desligado",
+    };
     set_text(switch, &format!("{name}: {state}"));
-    theme::set_look(switch, if on { Look::SwitchOn } else { Look::SwitchOff });
+    theme::set_look(switch, look);
 }
 
 fn set_text(control: HWND, text: &str) {
