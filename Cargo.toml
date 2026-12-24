@@ -4,6 +4,8 @@ version = "0.3.0"
 edition = "2021"
 description = "Filtro escuro transparente e clicável para Windows"
 license = "MIT"
+repository = "https://github.com/MatheusLobo/penumbra"
+readme = "README.md"
 publish = false
 
 [dependencies]

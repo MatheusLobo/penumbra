@@ -6,12 +6,26 @@ Filtro escuro transparente para Windows 10 e 11. Ele escurece a tela além do
 que o brilho do Windows e do monitor permite, e você continua clicando em tudo
 normalmente.
 
-*English: a lightweight, click-through dark overlay that dims your screen below
-the minimum brightness of Windows and your monitor. Written in Rust.*
+[English](README.en.md)
+
+![Painel do Penumbra com um monitor e duas áreas](assets/painel.png)
+
+- Escurece monitores inteiros ou só um pedaço da tela, cada um com seu nível.
+- Fica na bandeja e pode iniciar com o Windows.
+- É um `.exe` de menos de 1 MB, sem instalação e sem acesso à internet.
+
+## Baixar
+
+Baixe o `.zip` na [página da versão mais recente](https://github.com/MatheusLobo/penumbra/releases/latest)
+e extraia em uma pasta fixa.
+
+O executável ainda não é assinado, então o Windows pode mostrar um aviso do
+SmartScreen na primeira vez. O `.zip` é compilado pelo GitHub Actions a partir
+deste código.
 
 ## Como usar
 
-1. Abra o `penumbra.exe`. Não precisa instalar nada.
+1. Abra o `penumbra.exe`.
 2. Escolha o que escurecer:
    - **Um monitor inteiro:** ligue a chave do monitor.
    - **Só um pedaço da tela:** clique em **Nova área** e arraste o mouse.
@@ -24,9 +38,8 @@ Fechar a janela só esconde o painel: o Penumbra continua na bandeja, ao lado do
 relógio. Clique no ícone da lua para abrir o painel, ou com o botão direito para
 ligar filtros, pausar ou sair.
 
-Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Antes,
-deixe o `penumbra.exe` em uma pasta fixa: se ele mudar de lugar, é preciso ligar
-a opção de novo.
+Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Se o
+`penumbra.exe` mudar de pasta, é preciso ligar a opção de novo.
 
 Ao sair e abrir de novo, tudo volta como estava. As escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
 
@@ -34,9 +47,6 @@ Onde uma área passa por cima de um monitor escurecido, vale o nível da área. 
 área em 0% deixa aquele pedaço claro e o resto escuro.
 
 O limite de 95% é proposital: a tela nunca fica totalmente preta.
-
-O executável ainda não é assinado, então o Windows pode mostrar um aviso do
-SmartScreen na primeira vez.
 
 ## Limitações conhecidas
 
@@ -77,6 +87,12 @@ cargo build --release
 
 `level.rs`, `geometry.rs` e `settings.rs` não dependem do Windows, então
 `cargo test` funciona em qualquer sistema.
+
+Encontrou um problema ou tem uma ideia? Abra uma
+[issue](https://github.com/MatheusLobo/penumbra/issues). Para problemas, conte a
+versão do Windows e quantos monitores você usa.
+
+As mudanças de cada versão estão no [CHANGELOG](CHANGELOG.md).
 
 ## Licença
 
