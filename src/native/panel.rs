@@ -1,5 +1,5 @@
 //! Painel de controle: um cartão por monitor e por área desenhada.
-//! Fechar esta janela encerra o programa e remove todos os filtros.
+//! Fechar esta janela só a esconde; o programa continua na bandeja.
 
 use std::path::PathBuf;
 use std::{io, mem, ptr};
@@ -15,7 +15,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::monitors::{self, Monitor};
 use super::overlay::{Overlay, MIN_SIZE, WM_OVERLAY_DONE, WM_OVERLAY_MOVED};
 use super::theme::{self, Fonts, Look};
-use super::{created, module_instance, register, selector, wide};
+use super::tray::{self, Item, Tray, WM_TRAY};
+use super::{autostart, created, module_instance, register, selector, wide};
 use crate::geometry::Rect;
 use crate::level::Level;
 use crate::settings::{AreaFilter, MonitorFilter, Settings};
@@ -58,10 +59,15 @@ const WIDTH: i32 = BUTTONS_LEFT + 2 * BUTTON_WIDTH + GAP + 14 + MARGIN;
 const FOOTER_BUTTON_WIDTH: i32 = 150;
 const FOOTER_BUTTON_HEIGHT: i32 = 36;
 
+const AUTOSTART_NAME: &str = "Iniciar com o Windows";
+
 const HOTKEY_PAUSE: i32 = 1;
 
 const ID_NEW_AREA: usize = 10;
 const ID_PAUSE: usize = 11;
+const ID_AUTOSTART: usize = 12;
+const ID_OPEN: usize = 13;
+const ID_QUIT: usize = 14;
 const FIRST_ROW_ID: usize = 100;
 const IDS_PER_ROW: usize = 10;
 const ID_ENABLED: usize = 0;
@@ -95,28 +101,33 @@ struct State {
     rows: Vec<Row>,
     new_area: HWND,
     pause: HWND,
+    autostart: HWND,
+    starts_with_windows: bool,
     paused: bool,
     hotkey_works: bool,
     fonts: Fonts,
     /// Escolhas de monitores que não estão ligados agora.
     absent: Vec<MonitorFilter>,
     settings_path: Option<PathBuf>,
+    tray: Tray,
+    tray_hint_shown: bool,
+    taskbar_created: u32,
 }
 
-/// Mostra o painel de uma cópia já aberta do programa, se houver.
-pub fn show_existing() -> bool {
+/// Procura uma cópia já aberta do programa e, se pedido, mostra o painel dela.
+pub fn find_existing(show: bool) -> bool {
     unsafe {
         let hwnd = FindWindowW(CLASS_NAME, ptr::null());
-        if hwnd.is_null() {
-            return false;
+        if !hwnd.is_null() && show {
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
         }
-        ShowWindow(hwnd, SW_RESTORE);
-        SetForegroundWindow(hwnd);
-        true
+        !hwnd.is_null()
     }
 }
 
-pub fn open() -> io::Result<HWND> {
+/// Cria o painel. Com `visible` falso, ele começa escondido na bandeja.
+pub fn open(visible: bool) -> io::Result<HWND> {
     unsafe {
         let controls = INITCOMMONCONTROLSEX {
             dwSize: mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
@@ -159,6 +170,8 @@ pub fn open() -> io::Result<HWND> {
             rows: Vec::new(),
             new_area: button(hwnd, "Nova área", ID_NEW_AREA, Look::Primary)?,
             pause: button(hwnd, "Pausar filtros", ID_PAUSE, Look::Secondary)?,
+            autostart: button(hwnd, AUTOSTART_NAME, ID_AUTOSTART, Look::SwitchOff)?,
+            starts_with_windows: autostart::is_enabled(),
             paused: false,
             hotkey_works: RegisterHotKey(
                 hwnd,
@@ -169,6 +182,9 @@ pub fn open() -> io::Result<HWND> {
             fonts: Fonts::new(GetDpiForWindow(hwnd)),
             absent: settings.monitors,
             settings_path,
+            tray: Tray::new(hwnd),
+            tray_hint_shown: settings.tray_hint_shown,
+            taskbar_created: tray::taskbar_created_message(),
         });
         for area in settings.areas.into_iter().take(MAX_AREAS) {
             state.rows.push(Row::area(hwnd, area)?);
@@ -176,8 +192,12 @@ pub fn open() -> io::Result<HWND> {
         state.sync_monitors()?;
         state.apply_fonts();
         state.layout();
+        let tray_available = state.tray.is_available();
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as _);
-        ShowWindow(hwnd, SW_SHOWNORMAL);
+        // Sem ícone na bandeja, começar escondido deixaria o painel inacessível.
+        if visible || !tray_available {
+            ShowWindow(hwnd, SW_SHOWNORMAL);
+        }
         Ok(hwnd)
     }
 }
@@ -262,17 +282,7 @@ impl Row {
 
     /// Atualiza os controles e o filtro com o estado atual.
     fn refresh(&self, paused: bool) {
-        // O texto não aparece, mas é o que leitores de tela anunciam.
-        let state = if self.enabled { "ligado" } else { "desligado" };
-        set_text(self.switch, &format!("{}: {state}", self.name));
-        theme::set_look(
-            self.switch,
-            if self.enabled {
-                Look::SwitchOn
-            } else {
-                Look::SwitchOff
-            },
-        );
+        set_switch(self.switch, &self.name, self.enabled);
         self.overlay
             .apply((self.enabled && !paused).then_some(self.level));
     }
@@ -357,8 +367,72 @@ impl State {
         self.refresh();
         self.apply_fonts();
         self.layout();
+        self.keep_on_screen();
         self.save();
         Ok(())
+    }
+
+    fn pause_label(&self) -> &'static str {
+        if self.paused {
+            "Retomar filtros"
+        } else {
+            "Pausar filtros"
+        }
+    }
+
+    fn toggle_autostart(&mut self) -> io::Result<()> {
+        let result = autostart::set_enabled(!self.starts_with_windows);
+        self.starts_with_windows = autostart::is_enabled();
+        self.refresh();
+        result
+    }
+
+    fn menu_items(&self) -> Vec<Item> {
+        let command = |id: usize, text: &str, checked: bool| Item::Command {
+            id,
+            text: text.to_owned(),
+            checked,
+            default: id == ID_OPEN,
+        };
+        let mut items = vec![command(ID_OPEN, "Abrir o Penumbra", false), Item::Separator];
+        for (index, row) in self.rows.iter().enumerate() {
+            let id = FIRST_ROW_ID + index * IDS_PER_ROW + ID_ENABLED;
+            let text = format!("{}: {}%", row.name, row.level.percent());
+            items.push(command(id, &text, row.enabled));
+        }
+        let pause = format!("{}\tCtrl+Alt+P", self.pause_label());
+        items.push(Item::Separator);
+        if self.can_add_area() {
+            items.push(command(ID_NEW_AREA, "Nova área", false));
+        }
+        items.extend([
+            command(ID_PAUSE, &pause, false),
+            command(ID_AUTOSTART, AUTOSTART_NAME, self.starts_with_windows),
+            Item::Separator,
+            command(ID_QUIT, "Sair", false),
+        ]);
+        items
+    }
+
+    fn can_add_area(&self) -> bool {
+        self.rows.iter().filter(|row| row.buttons.is_some()).count() < MAX_AREAS
+    }
+
+    /// Esconde o painel e, na primeira vez, avisa onde ele foi parar.
+    fn hide(&mut self) {
+        self.stop_editing();
+        self.refresh();
+        unsafe {
+            ShowWindow(self.hwnd, SW_HIDE);
+        }
+        if !self.tray_hint_shown {
+            self.tray_hint_shown = true;
+            self.tray.notify(
+                "O Penumbra continua ligado",
+                "Clique no ícone da lua para abrir o painel, ou com o botão direito para sair.",
+            );
+        }
+        self.save();
     }
 
     fn toggle_pause(&mut self) {
@@ -444,14 +518,13 @@ impl State {
         for row in &self.rows {
             row.refresh(self.paused);
         }
-        set_text(
-            self.pause,
-            if self.paused {
-                "Retomar filtros"
-            } else {
-                "Pausar filtros"
-            },
-        );
+        set_text(self.pause, self.pause_label());
+        set_switch(self.autostart, AUTOSTART_NAME, self.starts_with_windows);
+        self.tray.set_tip(if self.paused {
+            "Penumbra (pausado)"
+        } else {
+            "Penumbra"
+        });
         self.repaint();
     }
 
@@ -478,7 +551,10 @@ impl State {
         let Some(path) = &self.settings_path else {
             return;
         };
-        let mut settings = Settings::default();
+        let mut settings = Settings {
+            tray_hint_shown: self.tray_hint_shown,
+            ..Settings::default()
+        };
         for row in &self.rows {
             let (enabled, level) = (row.enabled, row.level);
             match &row.target {
@@ -513,6 +589,10 @@ impl State {
 
     fn footer_top(&self) -> i32 {
         HEADER_HEIGHT + self.rows.len() as i32 * (CARD_HEIGHT + CARD_GAP) + 10
+    }
+
+    fn autostart_top(&self) -> i32 {
+        self.footer_top() + FOOTER_BUTTON_HEIGHT + 14
     }
 
     /// Posiciona e numera os controles, e ajusta o tamanho da janela.
@@ -569,10 +649,18 @@ impl State {
             FOOTER_BUTTON_HEIGHT,
         );
 
-        let areas = self.rows.iter().filter(|row| row.buttons.is_some()).count();
-        let height = y + FOOTER_BUTTON_HEIGHT + MARGIN;
+        let card = self.autostart_top();
+        let switch_top = card + (CARD_HEIGHT - SWITCH_HEIGHT) / 2;
+        place(
+            self.autostart,
+            MARGIN + 14,
+            switch_top,
+            SWITCH_WIDTH,
+            SWITCH_HEIGHT,
+        );
+        let height = card + CARD_HEIGHT + MARGIN;
         unsafe {
-            EnableWindow(self.new_area, i32::from(areas < MAX_AREAS));
+            EnableWindow(self.new_area, i32::from(self.can_add_area()));
             let mut size = RECT::from(scaled(dpi, 0, 0, WIDTH, height));
             AdjustWindowRectExForDpi(&mut size, STYLE, 0, 0, dpi as u32);
             SetWindowPos(
@@ -588,13 +676,36 @@ impl State {
         self.repaint();
     }
 
+    /// Um cartão a mais pode empurrar o painel para fora da tela.
+    fn keep_on_screen(&self) {
+        unsafe {
+            let mut window: RECT = mem::zeroed();
+            GetWindowRect(self.hwnd, &mut window);
+            let window = Rect::from(window);
+            let corner = POINT {
+                x: window.left,
+                y: window.top,
+            };
+            let place = window.fitted_into(&monitors::work_area_at(corner));
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            SetWindowPos(
+                self.hwnd,
+                ptr::null_mut(),
+                place.left,
+                place.top,
+                0,
+                0,
+                flags,
+            );
+        }
+    }
+
     fn apply_fonts(&self) {
-        for control in self
-            .rows
-            .iter()
-            .flat_map(Row::controls)
-            .chain([self.new_area, self.pause])
-        {
+        for control in self.rows.iter().flat_map(Row::controls).chain([
+            self.new_area,
+            self.pause,
+            self.autostart,
+        ]) {
             unsafe {
                 SendMessageW(control, WM_SETFONT, self.fonts.strong as WPARAM, 1);
             }
@@ -675,6 +786,29 @@ impl State {
         );
         theme::text(dc, normal, muted, tip, tip_area, DT_LEFT);
 
+        let top = self.autostart_top();
+        let card = at(MARGIN, top, inner, CARD_HEIGHT);
+        theme::rounded(dc, card, 10 * dpi / 96, theme::CARD, theme::BACKGROUND);
+        let width = WIDTH - MARGIN - 14 - NAME_LEFT;
+        let name = at(NAME_LEFT, top + 7, width, 20);
+        theme::text(
+            dc,
+            self.fonts.strong,
+            theme::TEXT,
+            AUTOSTART_NAME,
+            name,
+            DT_LEFT,
+        );
+        let detail = "Abre direto na bandeja, ao lado do relógio, com os filtros como estavam.";
+        theme::text(
+            dc,
+            normal,
+            muted,
+            detail,
+            at(NAME_LEFT, top + 27, width, 18),
+            DT_LEFT,
+        );
+
         BitBlt(screen, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
         SelectObject(dc, previous);
         DeleteObject(bitmap);
@@ -736,6 +870,42 @@ unsafe extern "system" fn window_proc(
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
     match msg {
+        _ if msg == (*state).taskbar_created => {
+            (*state).tray.add();
+            0
+        }
+        WM_TRAY => {
+            match tray::event(wparam, lparam) {
+                Some(tray::Event::Open) => show_near_cursor(hwnd),
+                Some(tray::Event::Menu(at)) => {
+                    // O menu processa mensagens: nada do estado fica emprestado.
+                    let items = (*state).menu_items();
+                    if let Some(id) = tray::show_menu(hwnd, at, &items) {
+                        PostMessageW(hwnd, WM_RUN_COMMAND, id, 0);
+                    }
+                }
+                None => {}
+            }
+            0
+        }
+        WM_CLOSE if (*state).tray.is_available() => {
+            (*state).hide();
+            0
+        }
+        WM_RUN_COMMAND if wparam == ID_OPEN => {
+            show_near_cursor(hwnd);
+            0
+        }
+        WM_RUN_COMMAND if wparam == ID_QUIT => {
+            DestroyWindow(hwnd);
+            0
+        }
+        WM_RUN_COMMAND if wparam == ID_AUTOSTART => {
+            if let Err(error) = (*state).toggle_autostart() {
+                show_error(hwnd, &error);
+            }
+            0
+        }
         WM_PAINT => {
             (*state).paint();
             0
@@ -799,6 +969,7 @@ unsafe extern "system" fn window_proc(
             let result = (*state).sync_monitors();
             (*state).apply_fonts();
             (*state).layout();
+            (*state).keep_on_screen();
             if let Err(error) = result {
                 show_error(hwnd, &error);
             }
@@ -835,6 +1006,37 @@ unsafe extern "system" fn window_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+}
+
+/// Abre o painel ao lado do ícone da bandeja, em qualquer borda da tela.
+unsafe fn show_near_cursor(hwnd: HWND) {
+    if IsWindowVisible(hwnd) == 0 {
+        let mut cursor: POINT = mem::zeroed();
+        GetCursorPos(&mut cursor);
+        // Mudar de monitor pode mudar o DPI e o tamanho: a segunda volta
+        // corrige a posição com o tamanho final.
+        for _ in 0..2 {
+            let mut window: RECT = mem::zeroed();
+            GetWindowRect(hwnd, &mut window);
+            let size = Rect::from(window);
+            let wanted = size.offset(
+                cursor.x - size.width() / 2 - size.left,
+                cursor.y - size.height() - size.top,
+            );
+            let place = wanted.fitted_into(&monitors::work_area_at(cursor));
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            SetWindowPos(hwnd, ptr::null_mut(), place.left, place.top, 0, 0, flags);
+        }
+    }
+    ShowWindow(
+        hwnd,
+        if IsIconic(hwnd) != 0 {
+            SW_RESTORE
+        } else {
+            SW_SHOW
+        },
+    );
+    SetForegroundWindow(hwnd);
 }
 
 fn card_top(index: usize) -> i32 {
@@ -902,6 +1104,13 @@ unsafe fn control(
         module_instance(),
         ptr::null(),
     ))
+}
+
+/// O texto da chave não aparece, mas é o que leitores de tela anunciam.
+fn set_switch(switch: HWND, name: &str, on: bool) {
+    let state = if on { "ligado" } else { "desligado" };
+    set_text(switch, &format!("{name}: {state}"));
+    theme::set_look(switch, if on { Look::SwitchOn } else { Look::SwitchOff });
 }
 
 fn set_text(control: HWND, text: &str) {

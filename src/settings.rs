@@ -13,6 +13,8 @@ use crate::level::Level;
 pub struct Settings {
     pub monitors: Vec<MonitorFilter>,
     pub areas: Vec<AreaFilter>,
+    /// A pessoa já viu o aviso de que fechar só esconde o painel.
+    pub tray_hint_shown: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -82,6 +84,7 @@ mod tests {
                 enabled: false,
                 level: Level::new(0),
             }],
+            tray_hint_shown: true,
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

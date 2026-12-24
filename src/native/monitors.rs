@@ -3,7 +3,7 @@
 use std::{mem, ptr};
 
 use windows_sys::core::BOOL;
-use windows_sys::Win32::Foundation::{LPARAM, RECT};
+use windows_sys::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 
@@ -37,6 +37,14 @@ pub fn nearest_area(area: Rect) -> Rect {
     unsafe {
         let monitor = MonitorFromRect(&area.into(), MONITOR_DEFAULTTONEAREST);
         info(monitor).map_or(area, |i| i.monitorInfo.rcMonitor.into())
+    }
+}
+
+/// Área livre (sem a barra de tarefas) do monitor onde está o ponto.
+pub fn work_area_at(point: POINT) -> Rect {
+    unsafe {
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        info(monitor).map_or_else(Rect::default, |i| i.monitorInfo.rcWork.into())
     }
 }
 

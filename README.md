@@ -9,9 +9,6 @@ normalmente.
 *English: a lightweight, click-through dark overlay that dims your screen below
 the minimum brightness of Windows and your monitor. Written in Rust.*
 
-> **Estado atual: em desenvolvimento.** Já dá para usar no dia a dia, mas ainda não
-> há ícone na bandeja nem início junto com o Windows.
-
 ## Como usar
 
 1. Abra o `penumbra.exe`. Não precisa instalar nada.
@@ -23,8 +20,15 @@ the minimum brightness of Windows and your monitor. Written in Rust.*
    ou as bordas e aperte Enter.
 5. Aperte **Ctrl + Alt + P** para pausar ou retomar todos os filtros.
 
-Fechar a janela remove os filtros. Na próxima vez, tudo volta como estava. As
-escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
+Fechar a janela só esconde o painel: o Penumbra continua na bandeja, ao lado do
+relógio. Clique no ícone da lua para abrir o painel, ou com o botão direito para
+ligar filtros, pausar ou sair.
+
+Para o Penumbra abrir sozinho, ligue **Iniciar com o Windows** no painel. Antes,
+deixe o `penumbra.exe` em uma pasta fixa: se ele mudar de lugar, é preciso ligar
+a opção de novo.
+
+Ao sair e abrir de novo, tudo volta como estava. As escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
 
 Onde uma área passa por cima de um monitor escurecido, vale o nível da área. Uma
 área em 0% deixa aquele pedaço claro e o resto escuro.
@@ -45,10 +49,8 @@ SmartScreen na primeira vez.
 
 ## Próximos passos
 
-- [ ] Ícone na bandeja do sistema
 - [ ] Atalhos personalizáveis para ligar, clarear e escurecer
 - [ ] Controle global, para todos os filtros de uma vez
-- [ ] Início junto com o Windows
 
 ## Desenvolvimento
 
@@ -66,6 +68,8 @@ cargo build --release
 | `src/geometry.rs` | Cálculos com retângulos |
 | `src/settings.rs` | As escolhas salvas em JSON |
 | `src/native/panel.rs` | O painel de controle |
+| `src/native/tray.rs` | O ícone na bandeja e o menu dele |
+| `src/native/autostart.rs` | O início junto com o Windows |
 | `src/native/theme.rs` | Cores e desenho dos controles |
 | `src/native/overlay.rs` | A janela do filtro e o ajuste com o mouse |
 | `src/native/selector.rs` | A tela para desenhar uma área |

@@ -1,10 +1,12 @@
 //! Camada Win32: janelas, mensagens e DPI.
 
+mod autostart;
 mod monitors;
 mod overlay;
 mod panel;
 mod selector;
 mod theme;
+mod tray;
 
 use std::{io, mem, ptr};
 
@@ -16,15 +18,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::geometry::Rect;
 
-/// Mostra o painel e só retorna quando ele é fechado.
+/// Roda o programa e só retorna quando a pessoa sai dele.
 pub fn run() -> io::Result<()> {
     // Duas cópias abertas somariam os filtros: mostra a que já existe.
-    if panel::show_existing() {
+    let in_tray = std::env::args().any(|argument| argument == autostart::TRAY_ARGUMENT);
+    if panel::find_existing(!in_tray) {
         return Ok(());
     }
     overlay::register_class()?;
     selector::register_class()?;
-    let panel = panel::open()?;
+    let panel = panel::open(!in_tray)?;
 
     unsafe {
         let mut msg: MSG = mem::zeroed();
