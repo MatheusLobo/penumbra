@@ -6,6 +6,7 @@ mod geometry;
 mod level;
 #[cfg(windows)]
 mod native;
+mod settings;
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {

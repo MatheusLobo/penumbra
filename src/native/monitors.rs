@@ -7,11 +7,12 @@ use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 
+use super::from_wide;
 use crate::geometry::Rect;
 
 pub struct Monitor {
     /// Nome do dispositivo, como `\\.\DISPLAY1`.
-    pub device: Vec<u16>,
+    pub device: String,
     pub area: Rect,
     pub primary: bool,
 }
@@ -49,7 +50,7 @@ unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, lpara
     let monitors = &mut *(lparam as *mut Vec<Monitor>);
     if let Some(info) = info(monitor) {
         monitors.push(Monitor {
-            device: info.szDevice.to_vec(),
+            device: from_wide(&info.szDevice),
             area: info.monitorInfo.rcMonitor.into(),
             primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
         });

@@ -1,3 +1,5 @@
+<img src="assets/penumbra.png" width="96" alt="">
+
 # Penumbra
 
 Filtro escuro transparente para Windows 10 e 11. Ele escurece a tela além do
@@ -7,24 +9,27 @@ normalmente.
 *English: a lightweight, click-through dark overlay that dims your screen below
 the minimum brightness of Windows and your monitor. Written in Rust.*
 
-> **Estado atual: em desenvolvimento.** Já dá para escurecer monitores e áreas da
-> tela, mas as escolhas ainda não são salvas ao fechar.
+> **Estado atual: em desenvolvimento.** Já dá para usar no dia a dia, mas ainda não
+> há ícone na bandeja nem início junto com o Windows.
 
 ## Como usar
 
 1. Abra o `penumbra.exe`. Não precisa instalar nada.
-2. Escolha onde o filtro fica:
-   - **Um monitor inteiro:** marque o monitor na lista.
+2. Escolha o que escurecer:
+   - **Um monitor inteiro:** ligue a chave do monitor.
    - **Só um pedaço da tela:** clique em **Nova área** e arraste o mouse.
-3. Use o slider de cada linha para escurecer de 0% a 85%.
+3. Use o slider de cada cartão para escurecer de 0% a 95%.
 4. Para mover uma área ou mudar o tamanho, clique em **Ajustar**, arraste a área
    ou as bordas e aperte Enter.
-5. Feche a janela para remover todos os filtros.
+5. Aperte **Ctrl + Alt + P** para pausar ou retomar todos os filtros.
+
+Fechar a janela remove os filtros. Na próxima vez, tudo volta como estava. As
+escolhas ficam em `%APPDATA%\Penumbra\settings.json`.
 
 Onde uma área passa por cima de um monitor escurecido, vale o nível da área. Uma
 área em 0% deixa aquele pedaço claro e o resto escuro.
 
-O limite de 85% é proposital: a tela nunca fica totalmente preta.
+O limite de 95% é proposital: a tela nunca fica totalmente preta.
 
 O executável ainda não é assinado, então o Windows pode mostrar um aviso do
 SmartScreen na primeira vez.
@@ -40,10 +45,10 @@ SmartScreen na primeira vez.
 
 ## Próximos passos
 
-- [ ] Controle global, para todos os filtros de uma vez
 - [ ] Ícone na bandeja do sistema
-- [ ] Atalhos globais personalizáveis, com atalho de emergência
-- [ ] Configurações salvas e início junto com o Windows
+- [ ] Atalhos personalizáveis para ligar, clarear e escurecer
+- [ ] Controle global, para todos os filtros de uma vez
+- [ ] Início junto com o Windows
 
 ## Desenvolvimento
 
@@ -59,13 +64,15 @@ cargo build --release
 |---|---|
 | `src/level.rs` | Regras do nível de escurecimento |
 | `src/geometry.rs` | Cálculos com retângulos |
+| `src/settings.rs` | As escolhas salvas em JSON |
 | `src/native/panel.rs` | O painel de controle |
+| `src/native/theme.rs` | Cores e desenho dos controles |
 | `src/native/overlay.rs` | A janela do filtro e o ajuste com o mouse |
 | `src/native/selector.rs` | A tela para desenhar uma área |
 | `src/native/monitors.rs` | A lista de monitores |
 
-`level.rs` e `geometry.rs` não dependem do Windows, então `cargo test` funciona
-em qualquer sistema.
+`level.rs`, `geometry.rs` e `settings.rs` não dependem do Windows, então
+`cargo test` funciona em qualquer sistema.
 
 ## Licença
 

@@ -4,6 +4,7 @@ mod monitors;
 mod overlay;
 mod panel;
 mod selector;
+mod theme;
 
 use std::{io, mem, ptr};
 
@@ -17,6 +18,10 @@ use crate::geometry::Rect;
 
 /// Mostra o painel e só retorna quando ele é fechado.
 pub fn run() -> io::Result<()> {
+    // Duas cópias abertas somariam os filtros: mostra a que já existe.
+    if panel::show_existing() {
+        return Ok(());
+    }
     overlay::register_class()?;
     selector::register_class()?;
     let panel = panel::open()?;
@@ -60,6 +65,15 @@ fn created(hwnd: HWND) -> io::Result<HWND> {
 /// Texto em UTF-16 terminado em zero, como as funções `...W` esperam.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Lê um texto UTF-16 até o primeiro zero.
+fn from_wide(text: &[u16]) -> String {
+    let end = text
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(text.len());
+    String::from_utf16_lossy(&text[..end])
 }
 
 /// Escreve uma instrução em branco, grande o bastante para ler sobre a tela.

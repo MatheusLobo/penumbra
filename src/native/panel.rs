@@ -1,50 +1,67 @@
-//! Painel de controle: uma linha por monitor e por área desenhada.
+//! Painel de controle: um cartão por monitor e por área desenhada.
 //! Fechar esta janela encerra o programa e remove todos os filtros.
 
+use std::path::PathBuf;
 use std::{io, mem, ptr};
 
 use windows_sys::w;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::System::SystemServices::SS_CENTERIMAGE;
 use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::HiDpi::*;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::monitors::{self, Monitor};
-use super::overlay::{Overlay, WM_OVERLAY_DONE, WM_OVERLAY_MOVED};
+use super::overlay::{Overlay, MIN_SIZE, WM_OVERLAY_DONE, WM_OVERLAY_MOVED};
+use super::theme::{self, Fonts, Look};
 use super::{created, module_instance, register, selector, wide};
 use crate::geometry::Rect;
 use crate::level::Level;
+use crate::settings::{AreaFilter, MonitorFilter, Settings};
 
 const CLASS_NAME: *const u16 = w!("Penumbra.Panel");
-const STYLE: WINDOW_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+const STYLE: WINDOW_STYLE =
+    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
 
 /// Não existe no `windows-sys`; em `commctrl.h` é exatamente `WM_USER`.
 const TBM_GETPOS: u32 = WM_USER;
 
-/// Comando de um botão, adiado para depois que o clique termina: assim uma
-/// linha pode destruir o próprio botão com segurança.
+/// Comando de um botão, adiado para depois que o clique termina: assim um
+/// cartão pode destruir o próprio botão com segurança.
 const WM_RUN_COMMAND: u32 = WM_APP + 10;
+/// O painel perdeu o foco e deve voltar para trás da janela em uso.
+const WM_STEP_BACK: u32 = WM_APP + 11;
 
 const MAX_AREAS: usize = 8;
-const MONITOR_LEVEL: u8 = 40;
-const AREA_LEVEL: u8 = 60;
+const MONITOR_LEVEL: u8 = 50;
+const AREA_LEVEL: u8 = 70;
 
 // Medidas em pixels de 96 DPI; são escaladas para o DPI do monitor.
-const MARGIN: i32 = 14;
+const MARGIN: i32 = 20;
 const GAP: i32 = 8;
-const ROW_HEIGHT: i32 = 36;
-const NAME_WIDTH: i32 = 220;
-const SLIDER_WIDTH: i32 = 190;
-const PERCENT_WIDTH: i32 = 40;
-const BUTTON_WIDTH: i32 = 76;
-const BUTTON_HEIGHT: i32 = 26;
-const WIDTH: i32 =
-    2 * MARGIN + NAME_WIDTH + SLIDER_WIDTH + PERCENT_WIDTH + 2 * BUTTON_WIDTH + 4 * GAP;
+const HEADER_HEIGHT: i32 = 74;
+const CARD_HEIGHT: i32 = 52;
+const CARD_GAP: i32 = 6;
+const SWITCH_WIDTH: i32 = 42;
+const SWITCH_HEIGHT: i32 = 24;
+const NAME_LEFT: i32 = MARGIN + 14 + SWITCH_WIDTH + 14;
+const NAME_WIDTH: i32 = 150;
+const SLIDER_LEFT: i32 = NAME_LEFT + NAME_WIDTH + GAP;
+const SLIDER_WIDTH: i32 = 200;
+const PERCENT_LEFT: i32 = SLIDER_LEFT + SLIDER_WIDTH + GAP;
+const PERCENT_WIDTH: i32 = 44;
+const BUTTONS_LEFT: i32 = PERCENT_LEFT + PERCENT_WIDTH + GAP;
+const BUTTON_WIDTH: i32 = 80;
+const BUTTON_HEIGHT: i32 = 30;
+const WIDTH: i32 = BUTTONS_LEFT + 2 * BUTTON_WIDTH + GAP + 14 + MARGIN;
+const FOOTER_BUTTON_WIDTH: i32 = 150;
+const FOOTER_BUTTON_HEIGHT: i32 = 36;
+
+const HOTKEY_PAUSE: i32 = 1;
 
 const ID_NEW_AREA: usize = 10;
+const ID_PAUSE: usize = 11;
 const FIRST_ROW_ID: usize = 100;
 const IDS_PER_ROW: usize = 10;
 const ID_ENABLED: usize = 0;
@@ -52,20 +69,20 @@ const ID_ADJUST: usize = 1;
 const ID_REMOVE: usize = 2;
 
 enum Target {
-    Monitor { device: Vec<u16> },
-    Area,
+    Monitor { device: String },
+    Area { number: u32 },
 }
 
 /// Um filtro e os controles que mandam nele.
 struct Row {
     target: Target,
+    name: String,
     overlay: Overlay,
     enabled: bool,
     level: Level,
     editing: bool,
-    checkbox: HWND,
+    switch: HWND,
     slider: HWND,
-    percent: HWND,
     /// Botões Ajustar e Remover, só nas áreas.
     buttons: Option<(HWND, HWND)>,
 }
@@ -77,9 +94,26 @@ struct State {
     /// última linha ligada.
     rows: Vec<Row>,
     new_area: HWND,
-    hint: HWND,
-    font: HFONT,
-    next_area_number: u32,
+    pause: HWND,
+    paused: bool,
+    hotkey_works: bool,
+    fonts: Fonts,
+    /// Escolhas de monitores que não estão ligados agora.
+    absent: Vec<MonitorFilter>,
+    settings_path: Option<PathBuf>,
+}
+
+/// Mostra o painel de uma cópia já aberta do programa, se houver.
+pub fn show_existing() -> bool {
+    unsafe {
+        let hwnd = FindWindowW(CLASS_NAME, ptr::null());
+        if hwnd.is_null() {
+            return false;
+        }
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        true
+    }
 }
 
 pub fn open() -> io::Result<HWND> {
@@ -94,7 +128,8 @@ pub fn open() -> io::Result<HWND> {
         class.lpfnWndProc = Some(window_proc);
         class.hInstance = module_instance();
         class.hCursor = LoadCursorW(ptr::null_mut(), IDC_ARROW);
-        class.hbrBackground = (COLOR_BTNFACE + 1) as usize as HBRUSH;
+        // O ícone 1 é embutido pelo build.rs.
+        class.hIcon = LoadIconW(module_instance(), 1 as _);
         class.lpszClassName = CLASS_NAME;
         register(&class)?;
 
@@ -112,28 +147,34 @@ pub fn open() -> io::Result<HWND> {
             module_instance(),
             ptr::null(),
         ))?;
+        theme::use_dark_title_bar(hwnd);
+
+        let settings_path = Settings::default_path();
+        let settings = settings_path
+            .as_deref()
+            .map(Settings::load)
+            .unwrap_or_default();
         let mut state = Box::new(State {
             hwnd,
             rows: Vec::new(),
-            new_area: control(
+            new_area: button(hwnd, "Nova área", ID_NEW_AREA, Look::Primary)?,
+            pause: button(hwnd, "Pausar filtros", ID_PAUSE, Look::Secondary)?,
+            paused: false,
+            hotkey_works: RegisterHotKey(
                 hwnd,
-                w!("BUTTON"),
-                "Nova área",
-                WS_TABSTOP | BS_PUSHBUTTON as u32,
-                ID_NEW_AREA,
-            )?,
-            hint: control(
-                hwnd,
-                w!("STATIC"),
-                "Marque um monitor ou desenhe uma área na tela.",
-                SS_CENTERIMAGE,
-                0,
-            )?,
-            font: ptr::null_mut(),
-            next_area_number: 1,
+                HOTKEY_PAUSE,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                u32::from(b'P'),
+            ) != 0,
+            fonts: Fonts::new(GetDpiForWindow(hwnd)),
+            absent: settings.monitors,
+            settings_path,
         });
+        for area in settings.areas.into_iter().take(MAX_AREAS) {
+            state.rows.push(Row::area(hwnd, area)?);
+        }
         state.sync_monitors()?;
-        state.set_font();
+        state.apply_fonts();
         state.layout();
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as _);
         ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -142,67 +183,73 @@ pub fn open() -> io::Result<HWND> {
 }
 
 impl Row {
+    fn area(panel: HWND, saved: AreaFilter) -> io::Result<Self> {
+        let mut rect = saved.rect;
+        rect.right = rect.right.max(rect.left.saturating_add(MIN_SIZE));
+        rect.bottom = rect.bottom.max(rect.top.saturating_add(MIN_SIZE));
+        let name = format!("Área {}", saved.number);
+        let target = Target::Area {
+            number: saved.number,
+        };
+        Self::new(panel, name, target, rect, saved.level, saved.enabled)
+    }
+
     fn new(
         panel: HWND,
-        name: &str,
+        name: String,
         target: Target,
-        area: Rect,
+        rect: Rect,
         level: Level,
         enabled: bool,
     ) -> io::Result<Self> {
-        let is_area = matches!(target, Target::Area);
+        let is_area = matches!(target, Target::Area { .. });
         unsafe {
-            let overlay = Overlay::new(area, panel)?;
-            let checkbox = control(
-                panel,
-                w!("BUTTON"),
-                name,
-                WS_TABSTOP | BS_AUTOCHECKBOX as u32,
-                0,
-            )?;
+            let overlay = Overlay::new(rect, panel)?;
+            let switch = button(panel, &name, 0, Look::SwitchOff)?;
             let slider = control(
                 panel,
                 TRACKBAR_CLASSW,
-                &format!("Escurecimento de {name}"),
-                WS_TABSTOP | TBS_NOTICKS,
+                &format!("Escurecimento: {name}"),
+                WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH,
                 0,
             )?;
             SendMessageW(slider, TBM_SETRANGEMIN, 0, 0);
             SendMessageW(slider, TBM_SETRANGEMAX, 0, Level::MAX as LPARAM);
             SendMessageW(slider, TBM_SETPAGESIZE, 0, 10);
             SendMessageW(slider, TBM_SETPOS, 1, level.percent() as LPARAM);
-            let percent = control(panel, w!("STATIC"), "", SS_CENTERIMAGE, 0)?;
             let buttons = if is_area {
-                let style = WS_TABSTOP | BS_PUSHBUTTON as u32;
                 Some((
-                    control(panel, w!("BUTTON"), "Ajustar", style, 0)?,
-                    control(panel, w!("BUTTON"), "Remover", style, 0)?,
+                    button(panel, "Ajustar", 0, Look::OnCard)?,
+                    button(panel, "Remover", 0, Look::OnCard)?,
                 ))
             } else {
                 None
             };
             Ok(Self {
                 target,
+                name,
                 overlay,
                 enabled,
                 level,
                 editing: false,
-                checkbox,
+                switch,
                 slider,
-                percent,
                 buttons,
             })
         }
     }
 
     fn controls(&self) -> impl Iterator<Item = HWND> {
-        [self.checkbox, self.slider, self.percent]
-            .into_iter()
-            .chain(
-                self.buttons
-                    .into_iter()
-                    .flat_map(|(adjust, remove)| [adjust, remove]),
-            )
+        [self.switch, self.slider].into_iter().chain(
+            self.buttons
+                .into_iter()
+                .flat_map(|(adjust, remove)| [adjust, remove]),
+        )
+    }
+
+    fn detail(&self) -> String {
+        let rect = self.overlay.area();
+        format!("{} × {}", rect.width(), rect.height())
     }
 
     fn set_editing(&mut self, editing: bool) {
@@ -214,17 +261,20 @@ impl Row {
     }
 
     /// Atualiza os controles e o filtro com o estado atual.
-    fn refresh(&self) {
-        set_text(self.percent, &format!("{}%", self.level.percent()));
-        let check = if self.enabled {
-            BST_CHECKED
-        } else {
-            BST_UNCHECKED
-        };
-        unsafe {
-            SendMessageW(self.checkbox, BM_SETCHECK, check as WPARAM, 0);
-        }
-        self.overlay.apply(self.enabled.then_some(self.level));
+    fn refresh(&self, paused: bool) {
+        // O texto não aparece, mas é o que leitores de tela anunciam.
+        let state = if self.enabled { "ligado" } else { "desligado" };
+        set_text(self.switch, &format!("{}: {state}", self.name));
+        theme::set_look(
+            self.switch,
+            if self.enabled {
+                Look::SwitchOn
+            } else {
+                Look::SwitchOff
+            },
+        );
+        self.overlay
+            .apply((self.enabled && !paused).then_some(self.level));
     }
 }
 
@@ -239,39 +289,44 @@ impl Drop for Row {
 }
 
 impl State {
-    /// Refaz as linhas dos monitores, mantendo a escolha dos que continuam
-    /// ligados, e traz de volta áreas que ficaram fora da tela.
+    /// Refaz os cartões dos monitores, mantendo a escolha de cada um, e traz
+    /// de volta áreas que ficaram fora da tela.
     fn sync_monitors(&mut self) -> io::Result<()> {
         let connected = monitors::list();
         let mut areas = Vec::new();
-        let mut previous = Vec::new();
         for row in self.rows.drain(..) {
-            match row.target {
-                Target::Area => areas.push(row),
-                Target::Monitor { .. } => previous.push(row),
+            match &row.target {
+                Target::Area { .. } => areas.push(row),
+                Target::Monitor { device } => self.absent.push(MonitorFilter {
+                    device: device.clone(),
+                    enabled: row.enabled,
+                    level: row.level,
+                }),
             }
         }
         for row in &areas {
-            let area = row.overlay.area();
-            if !connected.iter().any(|m| m.area.intersects(&area)) {
+            let rect = row.overlay.area();
+            if !connected.iter().any(|m| m.area.intersects(&rect)) {
                 row.overlay
-                    .set_area(area.fitted_into(&monitors::nearest_area(area)));
+                    .set_area(rect.fitted_into(&monitors::nearest_area(rect)));
             }
         }
 
         let mut failure = None;
         for (index, monitor) in connected.into_iter().enumerate() {
-            let (enabled, level) = previous
+            let known = self
+                .absent
                 .iter()
-                .find(|row| {
-                    matches!(&row.target, Target::Monitor { device } if *device == monitor.device)
-                })
-                .map_or((false, Level::new(MONITOR_LEVEL)), |row| (row.enabled, row.level));
+                .position(|known| known.device == monitor.device);
+            let (enabled, level) = known.map_or((false, Level::new(MONITOR_LEVEL)), |position| {
+                let known = self.absent.remove(position);
+                (known.enabled, known.level)
+            });
             let name = monitor_name(index + 1, &monitor);
             let target = Target::Monitor {
                 device: monitor.device,
             };
-            match Row::new(self.hwnd, &name, target, monitor.area, level, enabled) {
+            match Row::new(self.hwnd, name, target, monitor.area, level, enabled) {
                 Ok(row) => self.rows.push(row),
                 Err(error) => failure = Some(error),
             }
@@ -281,19 +336,42 @@ impl State {
         failure.map_or(Ok(()), Err)
     }
 
-    fn add_area(&mut self, area: Rect) -> io::Result<()> {
-        let name = format!("Área {}", self.next_area_number);
+    fn add_area(&mut self, rect: Rect) -> io::Result<()> {
+        let used = |number| {
+            self.rows
+                .iter()
+                .any(|row| matches!(row.target, Target::Area { number: n } if n == number))
+        };
+        let number = (1..).find(|&number| !used(number)).unwrap_or(1);
         let level = Level::new(AREA_LEVEL);
-        self.rows
-            .push(Row::new(self.hwnd, &name, Target::Area, area, level, true)?);
-        self.next_area_number += 1;
+        self.rows.push(Row::area(
+            self.hwnd,
+            AreaFilter {
+                number,
+                rect,
+                enabled: true,
+                level,
+            },
+        )?);
+        self.paused = false;
         self.refresh();
-        self.set_font();
+        self.apply_fonts();
         self.layout();
+        self.save();
         Ok(())
     }
 
+    fn toggle_pause(&mut self) {
+        self.stop_editing();
+        self.paused = !self.paused;
+        self.refresh();
+    }
+
     fn run_command(&mut self, id: usize) {
+        if id == ID_PAUSE {
+            self.toggle_pause();
+            return;
+        }
         let Some(offset) = id.checked_sub(FIRST_ROW_ID) else {
             return;
         };
@@ -305,7 +383,9 @@ impl State {
             ID_ENABLED => {
                 let row = &mut self.rows[index];
                 row.enabled = !row.enabled;
-                if !row.enabled {
+                if row.enabled {
+                    self.paused = false;
+                } else if row.editing {
                     row.set_editing(false);
                 }
             }
@@ -313,17 +393,19 @@ impl State {
                 let editing = !self.rows[index].editing;
                 self.stop_editing();
                 if editing {
+                    self.paused = false;
                     self.rows[index].enabled = true;
                     self.rows[index].set_editing(true);
                 }
             }
-            ID_REMOVE if matches!(self.rows[index].target, Target::Area) => {
+            ID_REMOVE if matches!(self.rows[index].target, Target::Area { .. }) => {
                 self.rows.remove(index);
                 self.layout();
             }
             _ => return,
         }
         self.refresh();
+        self.save();
         if let Some(row) = self.rows.iter().find(|row| row.editing) {
             row.overlay.focus();
         }
@@ -333,13 +415,21 @@ impl State {
         let Some(row) = self.rows.iter_mut().find(|row| row.slider == slider) else {
             return;
         };
-        let position = unsafe { SendMessageW(slider, TBM_GETPOS, 0, 0) };
+        let position = unsafe {
+            // O Windows só redesenha em volta do marcador; o trilho colorido
+            // precisa ser refeito inteiro.
+            InvalidateRect(slider, ptr::null(), 0);
+            SendMessageW(slider, TBM_GETPOS, 0, 0)
+        };
         row.level = Level::new(u8::try_from(position).unwrap_or(0));
         // Mexer no slider de um filtro desligado liga o filtro.
-        let turned_on = !mem::replace(&mut row.enabled, true);
-        row.refresh();
-        if turned_on {
-            self.cut_overlaps();
+        let was_on = mem::replace(&mut row.enabled, true) && !self.paused;
+        self.paused = false;
+        if was_on {
+            row.refresh(false);
+            self.repaint();
+        } else {
+            self.refresh();
         }
     }
 
@@ -352,7 +442,22 @@ impl State {
     fn refresh(&self) {
         self.cut_overlaps();
         for row in &self.rows {
-            row.refresh();
+            row.refresh(self.paused);
+        }
+        set_text(
+            self.pause,
+            if self.paused {
+                "Retomar filtros"
+            } else {
+                "Pausar filtros"
+            },
+        );
+        self.repaint();
+    }
+
+    fn repaint(&self) {
+        unsafe {
+            InvalidateRect(self.hwnd, ptr::null(), 0);
         }
     }
 
@@ -367,64 +472,108 @@ impl State {
         }
     }
 
-    fn dpi(&self) -> u32 {
-        unsafe { GetDpiForWindow(self.hwnd) }
+    /// Grava as escolhas. Uma falha (disco cheio, por exemplo) não impede o
+    /// uso do programa, então ela é ignorada.
+    fn save(&self) {
+        let Some(path) = &self.settings_path else {
+            return;
+        };
+        let mut settings = Settings::default();
+        for row in &self.rows {
+            let (enabled, level) = (row.enabled, row.level);
+            match &row.target {
+                Target::Monitor { device } => {
+                    settings.monitors.push(MonitorFilter {
+                        device: device.clone(),
+                        enabled,
+                        level,
+                    });
+                }
+                Target::Area { number } => settings.areas.push(AreaFilter {
+                    number: *number,
+                    rect: row.overlay.area(),
+                    enabled,
+                    level,
+                }),
+            }
+        }
+        settings
+            .monitors
+            .extend(self.absent.iter().map(|known| MonitorFilter {
+                device: known.device.clone(),
+                enabled: known.enabled,
+                level: known.level,
+            }));
+        let _ = settings.save(path);
+    }
+
+    fn dpi(&self) -> i32 {
+        unsafe { GetDpiForWindow(self.hwnd) as i32 }
+    }
+
+    fn footer_top(&self) -> i32 {
+        HEADER_HEIGHT + self.rows.len() as i32 * (CARD_HEIGHT + CARD_GAP) + 10
     }
 
     /// Posiciona e numera os controles, e ajusta o tamanho da janela.
     fn layout(&self) {
-        let dpi = self.dpi() as i32;
+        let dpi = self.dpi();
         let place = |control: HWND, x: i32, y: i32, width: i32, height: i32| unsafe {
-            let px = |value: i32| value * dpi / 96;
-            MoveWindow(control, px(x), px(y), px(width), px(height), 1);
+            let area = scaled(dpi, x, y, width, height);
+            MoveWindow(control, area.left, area.top, area.width(), area.height(), 1);
         };
-        let button_top = (ROW_HEIGHT - BUTTON_HEIGHT) / 2;
-        let mut y = MARGIN;
         for (index, row) in self.rows.iter().enumerate() {
             let id = FIRST_ROW_ID + index * IDS_PER_ROW;
-            let mut x = MARGIN;
-            place(row.checkbox, x, y, NAME_WIDTH, ROW_HEIGHT);
-            set_id(row.checkbox, id + ID_ENABLED);
-            x += NAME_WIDTH + GAP;
-            place(row.slider, x, y + button_top, SLIDER_WIDTH, BUTTON_HEIGHT);
-            x += SLIDER_WIDTH + GAP;
-            place(row.percent, x, y, PERCENT_WIDTH, ROW_HEIGHT);
-            x += PERCENT_WIDTH + GAP;
+            let top = card_top(index);
+            let centered = |height: i32| top + (CARD_HEIGHT - height) / 2;
+            place(
+                row.switch,
+                MARGIN + 14,
+                centered(SWITCH_HEIGHT),
+                SWITCH_WIDTH,
+                SWITCH_HEIGHT,
+            );
+            set_id(row.switch, id + ID_ENABLED);
+            place(row.slider, SLIDER_LEFT, centered(30), SLIDER_WIDTH, 30);
+            unsafe {
+                SendMessageW(row.slider, TBM_SETTHUMBLENGTH, (20 * dpi / 96) as WPARAM, 0);
+            }
             if let Some((adjust, remove)) = row.buttons {
-                place(adjust, x, y + button_top, BUTTON_WIDTH, BUTTON_HEIGHT);
+                let y = centered(BUTTON_HEIGHT);
+                place(adjust, BUTTONS_LEFT, y, BUTTON_WIDTH, BUTTON_HEIGHT);
                 set_id(adjust, id + ID_ADJUST);
-                x += BUTTON_WIDTH + GAP;
-                place(remove, x, y + button_top, BUTTON_WIDTH, BUTTON_HEIGHT);
+                place(
+                    remove,
+                    BUTTONS_LEFT + BUTTON_WIDTH + GAP,
+                    y,
+                    BUTTON_WIDTH,
+                    BUTTON_HEIGHT,
+                );
                 set_id(remove, id + ID_REMOVE);
             }
-            y += ROW_HEIGHT;
         }
-        y += GAP;
-        let new_area_width = BUTTON_WIDTH + 24;
-        place(self.new_area, MARGIN, y, new_area_width, BUTTON_HEIGHT);
-        let hint_left = MARGIN + new_area_width + 2 * GAP;
+        let y = self.footer_top();
         place(
-            self.hint,
-            hint_left,
+            self.new_area,
+            MARGIN,
             y,
-            WIDTH - MARGIN - hint_left,
-            BUTTON_HEIGHT,
+            FOOTER_BUTTON_WIDTH,
+            FOOTER_BUTTON_HEIGHT,
         );
-        y += BUTTON_HEIGHT + MARGIN;
+        let pause_left = MARGIN + FOOTER_BUTTON_WIDTH + GAP;
+        place(
+            self.pause,
+            pause_left,
+            y,
+            FOOTER_BUTTON_WIDTH,
+            FOOTER_BUTTON_HEIGHT,
+        );
 
-        let areas = self
-            .rows
-            .iter()
-            .filter(|row| matches!(row.target, Target::Area))
-            .count();
+        let areas = self.rows.iter().filter(|row| row.buttons.is_some()).count();
+        let height = y + FOOTER_BUTTON_HEIGHT + MARGIN;
         unsafe {
             EnableWindow(self.new_area, i32::from(areas < MAX_AREAS));
-            let mut size = RECT {
-                left: 0,
-                top: 0,
-                right: WIDTH * dpi / 96,
-                bottom: y * dpi / 96,
-            };
+            let mut size = RECT::from(scaled(dpi, 0, 0, WIDTH, height));
             AdjustWindowRectExForDpi(&mut size, STYLE, 0, 0, dpi as u32);
             SetWindowPos(
                 self.hwnd,
@@ -436,43 +585,101 @@ impl State {
                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+        self.repaint();
     }
 
-    /// Usa a fonte de mensagens do Windows no DPI atual em todos os controles.
-    fn set_font(&mut self) {
-        unsafe {
-            let mut metrics: NONCLIENTMETRICSW = mem::zeroed();
-            metrics.cbSize = mem::size_of::<NONCLIENTMETRICSW>() as u32;
-            let ok = SystemParametersInfoForDpi(
-                SPI_GETNONCLIENTMETRICS,
-                metrics.cbSize,
-                &mut metrics as *mut _ as _,
-                0,
-                self.dpi(),
-            );
-            if ok == 0 {
-                return;
+    fn apply_fonts(&self) {
+        for control in self
+            .rows
+            .iter()
+            .flat_map(Row::controls)
+            .chain([self.new_area, self.pause])
+        {
+            unsafe {
+                SendMessageW(control, WM_SETFONT, self.fonts.strong as WPARAM, 1);
             }
-            let font = CreateFontIndirectW(&metrics.lfMessageFont);
-            for control in self
-                .rows
-                .iter()
-                .flat_map(Row::controls)
-                .chain([self.new_area, self.hint])
-            {
-                SendMessageW(control, WM_SETFONT, font as WPARAM, 1);
-            }
-            DeleteObject(self.font);
-            self.font = font;
         }
     }
-}
 
-impl Drop for State {
-    fn drop(&mut self) {
-        unsafe {
-            DeleteObject(self.font);
+    /// Troca as fontes. As antigas só são liberadas depois da troca.
+    fn change_dpi(&mut self) {
+        let fonts = Fonts::new(self.dpi() as u32);
+        let previous = mem::replace(&mut self.fonts, fonts);
+        self.apply_fonts();
+        drop(previous);
+        self.layout();
+    }
+
+    /// Desenha tudo o que não é controle: títulos, cartões e textos.
+    unsafe fn paint(&self) {
+        let mut paint: PAINTSTRUCT = mem::zeroed();
+        let screen = BeginPaint(self.hwnd, &mut paint);
+        let mut client: RECT = mem::zeroed();
+        GetClientRect(self.hwnd, &mut client);
+        // Desenha fora da tela e copia de uma vez, para não piscar.
+        let dc = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, client.right, client.bottom);
+        let previous = SelectObject(dc, bitmap);
+
+        let dpi = self.dpi();
+        let at = |x, y, width, height| scaled(dpi, x, y, width, height);
+        let inner = WIDTH - 2 * MARGIN;
+        let (muted, normal) = (theme::MUTED, self.fonts.normal);
+        theme::fill(dc, client.into(), theme::BACKGROUND);
+        theme::text(
+            dc,
+            self.fonts.title,
+            theme::TEXT,
+            "O que você quer escurecer?",
+            at(MARGIN, 12, inner, 28),
+            DT_LEFT,
+        );
+        let subtitle =
+            "Ligue um monitor inteiro ou crie uma área para escurecer só um pedaço da tela.";
+        theme::text(
+            dc,
+            normal,
+            muted,
+            subtitle,
+            at(MARGIN, 40, inner, 22),
+            DT_LEFT,
+        );
+
+        for (index, row) in self.rows.iter().enumerate() {
+            let top = card_top(index);
+            let card = at(MARGIN, top, inner, CARD_HEIGHT);
+            theme::rounded(dc, card, 10 * dpi / 96, theme::CARD, theme::BACKGROUND);
+            let name = at(NAME_LEFT, top + 7, NAME_WIDTH, 20);
+            theme::text(dc, self.fonts.strong, theme::TEXT, &row.name, name, DT_LEFT);
+            let detail = at(NAME_LEFT, top + 27, NAME_WIDTH, 18);
+            theme::text(dc, normal, muted, &row.detail(), detail, DT_LEFT);
+            let active = row.enabled && !self.paused;
+            let color = if active { theme::TEXT } else { muted };
+            let percent = at(PERCENT_LEFT, top, PERCENT_WIDTH, CARD_HEIGHT);
+            let value = format!("{}%", row.level.percent());
+            theme::text(dc, self.fonts.strong, color, &value, percent, DT_RIGHT);
         }
+
+        let tip = match (self.hotkey_works, self.paused) {
+            (true, false) => "Ctrl + Alt + P pausa tudo na hora.",
+            (true, true) => "Filtros pausados. Ctrl + Alt + P retoma.",
+            (false, false) => "Ctrl + Alt + P já é usado por outro programa.",
+            (false, true) => "Filtros pausados.",
+        };
+        let tip_left = MARGIN + 2 * (FOOTER_BUTTON_WIDTH + GAP) + GAP;
+        let tip_area = at(
+            tip_left,
+            self.footer_top(),
+            WIDTH - MARGIN - tip_left,
+            FOOTER_BUTTON_HEIGHT,
+        );
+        theme::text(dc, normal, muted, tip, tip_area, DT_LEFT);
+
+        BitBlt(screen, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, previous);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        EndPaint(self.hwnd, &paint);
     }
 }
 
@@ -482,15 +689,67 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // Mensagens que chegam no meio de outras chamadas: não usam o estado.
+    match msg {
+        WM_DRAWITEM => {
+            theme::draw_button(&*(lparam as *const DRAWITEMSTRUCT));
+            return 1;
+        }
+        WM_NOTIFY => {
+            let header = &*(lparam as *const NMHDR);
+            if header.code == NM_CUSTOMDRAW {
+                return theme::draw_slider(&*(lparam as *const NMCUSTOMDRAW)) as LRESULT;
+            }
+            return 0;
+        }
+        // Fundo dos sliders.
+        WM_CTLCOLORSTATIC => {
+            SetDCBrushColor(wparam as HDC, theme::CARD);
+            return GetStockObject(DC_BRUSH) as LRESULT;
+        }
+        WM_ERASEBKGND => return 1,
+        // Em uso, o painel fica acima dos filtros, para nunca escurecer.
+        WM_ACTIVATE => {
+            if (wparam & 0xffff) as u32 == WA_INACTIVE {
+                PostMessageW(hwnd, WM_STEP_BACK, 0, 0);
+            } else {
+                place_after(hwnd, HWND_TOPMOST);
+            }
+            return DefWindowProcW(hwnd, msg, wparam, lparam);
+        }
+        WM_STEP_BACK => {
+            let front = GetForegroundWindow();
+            if front != hwnd {
+                place_after(hwnd, HWND_NOTOPMOST);
+                let topmost = GetWindowLongPtrW(front, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+                if !front.is_null() && !topmost {
+                    place_after(hwnd, front);
+                }
+            }
+            return 0;
+        }
+        _ => {}
+    }
+
     let state = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
     if state.is_null() {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
     match msg {
+        WM_PAINT => {
+            (*state).paint();
+            0
+        }
         WM_COMMAND => {
-            if (wparam >> 16) as u32 == BN_CLICKED {
+            // Cliques rápidos em botões desenhados chegam como duplo clique.
+            let code = (wparam >> 16) as u32;
+            if code == BN_CLICKED || code == BN_DOUBLECLICKED {
                 PostMessageW(hwnd, WM_RUN_COMMAND, wparam & 0xffff, 0);
             }
+            0
+        }
+        WM_HOTKEY => {
+            (*state).toggle_pause();
             0
         }
         WM_RUN_COMMAND if wparam == ID_NEW_AREA => {
@@ -519,21 +778,26 @@ unsafe extern "system" fn window_proc(
         }
         WM_HSCROLL => {
             (*state).slider_moved(lparam as HWND);
+            if (wparam & 0xffff) as u32 == TB_ENDTRACK {
+                (*state).save();
+            }
             0
         }
         WM_OVERLAY_MOVED => {
             (*state).cut_overlaps();
+            (*state).repaint();
             0
         }
         WM_OVERLAY_DONE => {
             (*state).stop_editing();
             (*state).refresh();
+            (*state).save();
             SetForegroundWindow(hwnd);
             0
         }
         WM_DISPLAYCHANGE => {
             let result = (*state).sync_monitors();
-            (*state).set_font();
+            (*state).apply_fonts();
             (*state).layout();
             if let Err(error) = result {
                 show_error(hwnd, &error);
@@ -551,17 +815,21 @@ unsafe extern "system" fn window_proc(
                 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
-            (*state).set_font();
-            (*state).layout();
+            (*state).change_dpi();
+            0
+        }
+        WM_ENDSESSION if wparam != 0 => {
+            (*state).save();
             0
         }
         WM_DESTROY => {
+            (*state).save();
             PostQuitMessage(0);
             0
         }
         WM_NCDESTROY => {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-            // Libera a fonte e, junto, as janelas dos filtros.
+            // Libera as fontes e, junto, as janelas dos filtros.
             drop(Box::from_raw(state));
             DefWindowProcW(hwnd, msg, wparam, lparam)
         }
@@ -569,10 +837,47 @@ unsafe extern "system" fn window_proc(
     }
 }
 
+fn card_top(index: usize) -> i32 {
+    HEADER_HEIGHT + index as i32 * (CARD_HEIGHT + CARD_GAP)
+}
+
+fn scaled(dpi: i32, x: i32, y: i32, width: i32, height: i32) -> Rect {
+    let px = |value: i32| value * dpi / 96;
+    Rect {
+        left: px(x),
+        top: px(y),
+        right: px(x + width),
+        bottom: px(y + height),
+    }
+}
+
 fn monitor_name(number: usize, monitor: &Monitor) -> String {
-    let size = format!("{}×{}", monitor.area.width(), monitor.area.height());
-    let primary = if monitor.primary { ", principal" } else { "" };
-    format!("Monitor {number} ({size}{primary})")
+    let primary = if monitor.primary { " (principal)" } else { "" };
+    format!("Monitor {number}{primary}")
+}
+
+unsafe fn place_after(hwnd: HWND, other: HWND) {
+    SetWindowPos(
+        hwnd,
+        other,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+    );
+}
+
+unsafe fn button(parent: HWND, text: &str, id: usize, look: Look) -> io::Result<HWND> {
+    let hwnd = control(
+        parent,
+        w!("BUTTON"),
+        text,
+        WS_TABSTOP | BS_OWNERDRAW as u32,
+        id,
+    )?;
+    theme::set_look(hwnd, look);
+    Ok(hwnd)
 }
 
 unsafe fn control(

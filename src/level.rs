@@ -1,12 +1,27 @@
 //! Nível de escurecimento. Lógica pura, sem dependência do Windows.
 
+use serde::{Deserialize, Serialize};
+
 /// Porcentagem de escurecimento, sempre entre 0 e [`Level::MAX`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
 pub struct Level(u8);
+
+impl From<u8> for Level {
+    fn from(percent: u8) -> Self {
+        Self::new(percent)
+    }
+}
+
+impl From<Level> for u8 {
+    fn from(level: Level) -> Self {
+        level.0
+    }
+}
 
 impl Level {
     /// Limite de segurança: a tela nunca fica totalmente preta.
-    pub const MAX: u8 = 85;
+    pub const MAX: u8 = 95;
 
     pub fn new(percent: u8) -> Self {
         Self(percent.min(Self::MAX))
@@ -36,6 +51,6 @@ mod tests {
     fn converte_porcentagem_em_opacidade() {
         assert_eq!(Level::new(0).alpha(), 0);
         assert_eq!(Level::new(40).alpha(), 102);
-        assert_eq!(Level::new(85).alpha(), 217);
+        assert_eq!(Level::new(95).alpha(), 242);
     }
 }
