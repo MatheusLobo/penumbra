@@ -14,6 +14,9 @@ normalmente.
 - Fica na bandeja e pode iniciar com o Windows.
 - É um `.exe` de menos de 1 MB, sem instalação e sem acesso à internet.
 
+O app aparece em português quando o Windows está em português, e em inglês nos
+demais idiomas.
+
 ## Baixar
 
 Baixe o `.zip` na [página da versão mais recente](https://github.com/MatheusLobo/penumbra/releases/latest)
@@ -79,6 +82,7 @@ cargo build --release
 | `src/level.rs` | Regras do nível de escurecimento |
 | `src/geometry.rs` | Cálculos com retângulos |
 | `src/settings.rs` | As escolhas salvas em JSON |
+| `src/texts.rs` | Os textos da interface em cada idioma |
 | `src/native/panel.rs` | O painel de controle |
 | `src/native/tray.rs` | O ícone na bandeja e o menu dele |
 | `src/native/autostart.rs` | O início junto com o Windows |

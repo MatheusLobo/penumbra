@@ -8,15 +8,18 @@ mod selector;
 mod theme;
 mod tray;
 
+use std::sync::OnceLock;
 use std::{io, mem, ptr};
 
 use windows_sys::Win32::Foundation::{HINSTANCE, HWND, RECT};
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::geometry::Rect;
+use crate::texts::Texts;
 
 /// Roda o programa e só retorna quando a pessoa sai dele.
 pub fn run() -> io::Result<()> {
@@ -68,6 +71,12 @@ fn created(hwnd: HWND) -> io::Result<HWND> {
 /// Texto em UTF-16 terminado em zero, como as funções `...W` esperam.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Textos no idioma em que o Windows está sendo usado.
+fn texts() -> &'static Texts {
+    static TEXTS: OnceLock<&Texts> = OnceLock::new();
+    TEXTS.get_or_init(|| Texts::for_language(unsafe { GetUserDefaultUILanguage() }))
 }
 
 /// Lê um texto UTF-16 até o primeiro zero.

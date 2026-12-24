@@ -11,7 +11,7 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::{created, draw_hint, module_instance, point_from, register};
+use super::{created, draw_hint, module_instance, point_from, register, texts};
 use crate::geometry::{Grip, Rect};
 use crate::level::Level;
 
@@ -264,11 +264,6 @@ unsafe fn paint_editing(hwnd: HWND) {
     text_area.left += GRIP_SIZE;
     text_area.right -= GRIP_SIZE;
     text_area.top += GRIP_SIZE;
-    draw_hint(
-        hwnd,
-        dc,
-        "Arraste para mover. Puxe as bordas para mudar o tamanho. Enter conclui.",
-        text_area,
-    );
+    draw_hint(hwnd, dc, texts().adjust_hint, text_area);
     EndPaint(hwnd, &paint);
 }

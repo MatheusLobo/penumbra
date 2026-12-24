@@ -16,7 +16,7 @@ use super::monitors::{self, Monitor};
 use super::overlay::{Overlay, MIN_SIZE, WM_OVERLAY_DONE, WM_OVERLAY_MOVED};
 use super::theme::{self, Fonts, Look};
 use super::tray::{self, Item, Tray, WM_TRAY};
-use super::{autostart, created, module_instance, register, selector, wide};
+use super::{autostart, created, module_instance, register, selector, texts, wide};
 use crate::geometry::Rect;
 use crate::level::Level;
 use crate::settings::{AreaFilter, MonitorFilter, Settings};
@@ -58,8 +58,6 @@ const BUTTON_HEIGHT: i32 = 30;
 const WIDTH: i32 = BUTTONS_LEFT + 2 * BUTTON_WIDTH + GAP + 14 + MARGIN;
 const FOOTER_BUTTON_WIDTH: i32 = 150;
 const FOOTER_BUTTON_HEIGHT: i32 = 36;
-
-const AUTOSTART_NAME: &str = "Iniciar com o Windows";
 
 const HOTKEY_PAUSE: i32 = 1;
 
@@ -168,9 +166,9 @@ pub fn open(visible: bool) -> io::Result<HWND> {
         let mut state = Box::new(State {
             hwnd,
             rows: Vec::new(),
-            new_area: button(hwnd, "Nova área", ID_NEW_AREA, Look::Primary)?,
-            pause: button(hwnd, "Pausar filtros", ID_PAUSE, Look::Secondary)?,
-            autostart: button(hwnd, AUTOSTART_NAME, ID_AUTOSTART, Look::SwitchOff)?,
+            new_area: button(hwnd, texts().new_area, ID_NEW_AREA, Look::Primary)?,
+            pause: button(hwnd, texts().pause, ID_PAUSE, Look::Secondary)?,
+            autostart: button(hwnd, texts().autostart, ID_AUTOSTART, Look::SwitchOff)?,
             starts_with_windows: autostart::is_enabled(),
             // Ao iniciar com o Windows, a tela só escurece quando a pessoa pedir.
             paused: !visible,
@@ -208,7 +206,7 @@ impl Row {
         let mut rect = saved.rect;
         rect.right = rect.right.max(rect.left.saturating_add(MIN_SIZE));
         rect.bottom = rect.bottom.max(rect.top.saturating_add(MIN_SIZE));
-        let name = format!("Área {}", saved.number);
+        let name = format!("{} {}", texts().area, saved.number);
         let target = Target::Area {
             number: saved.number,
         };
@@ -230,7 +228,7 @@ impl Row {
             let slider = control(
                 panel,
                 TRACKBAR_CLASSW,
-                &format!("Escurecimento: {name}"),
+                &format!("{}: {name}", texts().dimming),
                 WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH,
                 0,
             )?;
@@ -240,8 +238,8 @@ impl Row {
             SendMessageW(slider, TBM_SETPOS, 1, level.percent() as LPARAM);
             let buttons = if is_area {
                 Some((
-                    button(panel, "Ajustar", 0, Look::OnCard)?,
-                    button(panel, "Remover", 0, Look::OnCard)?,
+                    button(panel, texts().adjust, 0, Look::OnCard)?,
+                    button(panel, texts().remove, 0, Look::OnCard)?,
                 ))
             } else {
                 None
@@ -277,7 +275,14 @@ impl Row {
         self.editing = editing;
         self.overlay.set_editing(editing);
         if let Some((adjust, _)) = self.buttons {
-            set_text(adjust, if editing { "Concluir" } else { "Ajustar" });
+            set_text(
+                adjust,
+                if editing {
+                    texts().done
+                } else {
+                    texts().adjust
+                },
+            );
         }
     }
 
@@ -380,9 +385,9 @@ impl State {
 
     fn pause_label(&self) -> &'static str {
         if self.paused {
-            "Retomar filtros"
+            texts().resume
         } else {
-            "Pausar filtros"
+            texts().pause
         }
     }
 
@@ -400,7 +405,7 @@ impl State {
             checked,
             default: id == ID_OPEN,
         };
-        let mut items = vec![command(ID_OPEN, "Abrir o Penumbra", false), Item::Separator];
+        let mut items = vec![command(ID_OPEN, texts().open, false), Item::Separator];
         for (index, row) in self.rows.iter().enumerate() {
             let id = FIRST_ROW_ID + index * IDS_PER_ROW + ID_ENABLED;
             let text = format!("{}: {}%", row.name, row.level.percent());
@@ -409,13 +414,13 @@ impl State {
         let pause = format!("{}\tCtrl+Alt+P", self.pause_label());
         items.push(Item::Separator);
         if self.can_add_area() {
-            items.push(command(ID_NEW_AREA, "Nova área", false));
+            items.push(command(ID_NEW_AREA, texts().new_area, false));
         }
         items.extend([
             command(ID_PAUSE, &pause, false),
-            command(ID_AUTOSTART, AUTOSTART_NAME, self.starts_with_windows),
+            command(ID_AUTOSTART, texts().autostart, self.starts_with_windows),
             Item::Separator,
-            command(ID_QUIT, "Sair", false),
+            command(ID_QUIT, texts().quit, false),
         ]);
         items
     }
@@ -433,10 +438,8 @@ impl State {
         }
         if !self.tray_hint_shown {
             self.tray_hint_shown = true;
-            self.tray.notify(
-                "O Penumbra continua ligado",
-                "Clique no ícone da lua para abrir o painel, ou com o botão direito para sair.",
-            );
+            self.tray
+                .notify(texts().still_running, texts().still_running_detail);
         }
         self.save();
     }
@@ -531,12 +534,13 @@ impl State {
         } else {
             Look::SwitchOff
         };
-        set_switch(self.autostart, AUTOSTART_NAME, look);
-        self.tray.set_tip(if self.paused {
-            "Penumbra (pausado)"
+        set_switch(self.autostart, texts().autostart, look);
+        let state = if self.paused {
+            format!(" ({})", texts().paused)
         } else {
-            "Penumbra"
-        });
+            String::new()
+        };
+        self.tray.set_tip(&format!("Penumbra{state}"));
         self.repaint();
     }
 
@@ -753,12 +757,11 @@ impl State {
             dc,
             self.fonts.title,
             theme::TEXT,
-            "O que você quer escurecer?",
+            texts().title,
             at(MARGIN, 12, inner, 28),
             DT_LEFT,
         );
-        let subtitle =
-            "Ligue um monitor inteiro ou crie uma área para escurecer só um pedaço da tela.";
+        let subtitle = texts().subtitle;
         theme::text(
             dc,
             normal,
@@ -784,10 +787,10 @@ impl State {
         }
 
         let tip = match (self.hotkey_works, self.paused) {
-            (true, false) => "Ctrl + Alt + P pausa tudo na hora.",
-            (true, true) => "Filtros pausados. Ctrl + Alt + P retoma.",
-            (false, false) => "Ctrl + Alt + P já é usado por outro programa.",
-            (false, true) => "Filtros pausados.",
+            (true, false) => texts().tip_running,
+            (true, true) => texts().tip_paused,
+            (false, false) => texts().tip_hotkey_taken,
+            (false, true) => texts().tip_paused_no_hotkey,
         };
         let tip_left = MARGIN + 2 * (FOOTER_BUTTON_WIDTH + GAP) + GAP;
         let tip_area = at(
@@ -807,11 +810,11 @@ impl State {
             dc,
             self.fonts.strong,
             theme::TEXT,
-            AUTOSTART_NAME,
+            texts().autostart,
             name,
             DT_LEFT,
         );
-        let detail = "Abre na bandeja, ao lado do relógio, com os filtros pausados.";
+        let detail = texts().autostart_detail;
         theme::text(
             dc,
             normal,
@@ -1066,8 +1069,13 @@ fn scaled(dpi: i32, x: i32, y: i32, width: i32, height: i32) -> Rect {
 }
 
 fn monitor_name(number: usize, monitor: &Monitor) -> String {
-    let primary = if monitor.primary { " (principal)" } else { "" };
-    format!("Monitor {number}{primary}")
+    let texts = texts();
+    let name = format!("{} {number}", texts.monitor);
+    if monitor.primary {
+        format!("{name} ({})", texts.primary)
+    } else {
+        name
+    }
 }
 
 unsafe fn place_after(hwnd: HWND, other: HWND) {
@@ -1121,9 +1129,9 @@ unsafe fn control(
 /// O texto da chave não aparece, mas é o que leitores de tela anunciam.
 fn set_switch(switch: HWND, name: &str, look: Look) {
     let state = match look {
-        Look::SwitchOn => "ligado",
-        Look::SwitchPaused => "pausado",
-        _ => "desligado",
+        Look::SwitchOn => texts().on,
+        Look::SwitchPaused => texts().paused,
+        _ => texts().off,
     };
     set_text(switch, &format!("{name}: {state}"));
     theme::set_look(switch, look);
@@ -1143,7 +1151,7 @@ fn set_id(control: HWND, id: usize) {
 }
 
 fn show_error(owner: HWND, error: &io::Error) {
-    let text = wide(&format!("Não foi possível concluir: {error}"));
+    let text = wide(&format!("{}: {error}", texts().error));
     unsafe {
         MessageBoxW(owner, text.as_ptr(), w!("Penumbra"), MB_OK | MB_ICONERROR);
     }
