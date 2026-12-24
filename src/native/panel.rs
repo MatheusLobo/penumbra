@@ -14,7 +14,7 @@ use super::overlay::Overlay;
 use super::{module_instance, wide};
 use crate::level::Level;
 
-const CLASS_NAME: *const u16 = w!("ScreenDimmer.Panel");
+const CLASS_NAME: *const u16 = w!("Penumbra.Panel");
 const STYLE: WINDOW_STYLE = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 
 // Medidas em pixels de 96 DPI; são escaladas para o DPI do monitor.
@@ -56,7 +56,7 @@ impl Panel {
                 return Err(io::Error::last_os_error());
             }
 
-            let hwnd = create_window(0, CLASS_NAME, w!("Screen Dimmer"), STYLE, ptr::null_mut())?;
+            let hwnd = create_window(0, CLASS_NAME, w!("Penumbra"), STYLE, ptr::null_mut())?;
             let label = create_window(0, w!("STATIC"), w!(""), WS_CHILD | WS_VISIBLE, hwnd)?;
             let slider = create_window(
                 0,

@@ -1,5 +1,5 @@
 [package]
-name = "screen-dimmer"
+name = "penumbra"
 version = "0.0.1"
 edition = "2021"
 description = "Filtro escuro transparente e clicável para Windows"

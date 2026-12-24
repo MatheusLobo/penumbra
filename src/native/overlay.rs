@@ -10,7 +10,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::module_instance;
 use crate::level::Level;
 
-const CLASS_NAME: *const u16 = w!("ScreenDimmer.Overlay");
+const CLASS_NAME: *const u16 = w!("Penumbra.Overlay");
 
 pub struct Overlay {
     hwnd: HWND,
@@ -47,7 +47,7 @@ impl Overlay {
                     | WS_EX_NOACTIVATE
                     | WS_EX_TOPMOST,
                 CLASS_NAME,
-                w!("Screen Dimmer (filtro)"),
+                w!("Penumbra (filtro)"),
                 WS_POPUP,
                 area.left,
                 area.top,

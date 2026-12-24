@@ -1,4 +1,4 @@
-# Screen Dimmer
+# Penumbra
 
 Filtro escuro transparente para Windows 10 e 11. Ele escurece a tela além do
 que o brilho do Windows e do monitor permite, e você continua clicando em tudo
@@ -11,7 +11,7 @@ the minimum brightness of Windows and your monitor. Written in Rust.*
 
 ## Como usar
 
-1. Abra o `screen-dimmer.exe`. Não precisa instalar nada.
+1. Abra o `penumbra.exe`. Não precisa instalar nada.
 2. Arraste o slider para escurecer a tela, de 0% a 85%.
 3. Feche a janela para remover o filtro.
 

@@ -20,6 +20,6 @@ jobs:
       - run: cargo build --locked --release
       - uses: actions/upload-artifact@v7
         with:
-          name: screen-dimmer
-          path: target/release/screen-dimmer.exe
+          name: penumbra
+          path: target/release/penumbra.exe
           if-no-files-found: error
