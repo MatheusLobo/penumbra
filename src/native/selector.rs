@@ -9,7 +9,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::overlay::MIN_SIZE;
-use super::{created, draw_hint, module_instance, point_from, register};
+use super::{created, draw_hint, module_instance, point_from, register, texts};
 use crate::geometry::Rect;
 
 const CLASS_NAME: *const u16 = w!("Penumbra.Selector");
@@ -182,11 +182,6 @@ unsafe fn paint(hwnd: HWND, selection: &Selection) {
     }
     FillRect(dc, &paint.rcPaint, GetStockObject(BLACK_BRUSH));
 
-    draw_hint(
-        hwnd,
-        dc,
-        "Arraste o mouse para marcar a área do filtro. Esc ou botão direito cancela.",
-        selection.hint,
-    );
+    draw_hint(hwnd, dc, texts().select_hint, selection.hint);
     EndPaint(hwnd, &paint);
 }

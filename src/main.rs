@@ -7,6 +7,7 @@ mod level;
 #[cfg(windows)]
 mod native;
 mod settings;
+mod texts;
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {

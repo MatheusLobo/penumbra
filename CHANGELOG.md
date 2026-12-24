@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.3.1
+## 0.4.0
 
+- The app is now in English, and stays in Portuguese when Windows is in
+  Portuguese.
 - When starting with Windows, filters begin paused. Ctrl + Alt + P turns them
   all on as you left them.
 - While filters are paused, their switches look off, and clicking one resumes

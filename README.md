@@ -8,13 +8,13 @@ everything behind it.
 
 [Português](README.pt-BR.md)
 
-![Penumbra panel with one monitor and two areas](assets/painel.png)
+![Penumbra panel with one monitor and two areas](assets/panel.png)
 
 - Dims whole monitors or just part of the screen, each with its own level.
 - Lives in the system tray and can start with Windows.
 - A single `.exe` under 1 MB, with no installer and no internet access.
 
-The interface is in Brazilian Portuguese for now.
+The app is in English, or in Portuguese when Windows is in Portuguese.
 
 Only need to dim web pages? See [Penumbra Lite](extension/README.md), for Chrome
 and Firefox.
@@ -30,15 +30,15 @@ first time. The `.zip` is built by GitHub Actions from this code.
 ## How to use
 
 1. Open `penumbra.exe`.
-2. Turn on a monitor's switch, or click **Nova área** (new area) and drag the
-   mouse over part of the screen.
+2. Turn on a monitor's switch, or click **New area** and drag the mouse
+   over part of the screen.
 3. Use each slider to dim from 0% to 95%.
-4. Click **Ajustar** (adjust) to move or resize an area, then press Enter.
+4. Click **Adjust** to move or resize an area, then press Enter.
 5. Press **Ctrl + Alt + P** to pause or resume every filter.
 
 Closing the window only hides the panel. Click the moon icon in the tray to open
-it again, or right-click the icon and choose **Sair** to quit. To start Penumbra
-automatically, turn on **Iniciar com o Windows** (start with Windows). It starts in
+it again, or right-click the icon and choose **Quit**. To start Penumbra
+automatically, turn on **Start with Windows**. It starts in
 the tray with the filters paused: press **Ctrl + Alt + P** to turn them on as you
 left them.
 
@@ -77,6 +77,7 @@ cargo build --release
 | `src/level.rs` | Dimming level rules |
 | `src/geometry.rs` | Rectangle math |
 | `src/settings.rs` | Choices saved as JSON |
+| `src/texts.rs` | Interface texts in each language |
 | `src/native/panel.rs` | The control panel |
 | `src/native/tray.rs` | The tray icon and its menu |
 | `src/native/autostart.rs` | Starting with Windows |
@@ -91,6 +92,8 @@ cargo build --release
 Found a problem or have an idea? Open an
 [issue](https://github.com/MatheusLobo/penumbra/issues). For problems, include
 your Windows version and how many monitors you use.
+
+To translate Penumbra, add your language to `src/texts.rs`.
 
 See the [changelog](CHANGELOG.md) for what changed in each version.
 
