@@ -1,19 +1,18 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+// Fora do Windows só a lógica pura é compilada, para poder testá-la.
+#![cfg_attr(not(windows), allow(dead_code))]
 
+mod geometry;
 mod level;
 #[cfg(windows)]
 mod native;
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
-    native::run(level::Level::new(40))
+    native::run()
 }
 
 #[cfg(not(windows))]
 fn main() {
-    // Só para permitir `cargo test` da lógica pura em outros sistemas.
-    println!(
-        "Este programa funciona apenas no Windows (máximo {}%).",
-        level::Level::MAX
-    );
+    println!("O Penumbra funciona apenas no Windows.");
 }

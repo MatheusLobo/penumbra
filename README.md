@@ -7,13 +7,22 @@ normalmente.
 *English: a lightweight, click-through dark overlay that dims your screen below
 the minimum brightness of Windows and your monitor. Written in Rust.*
 
-> **Estado atual: prova de conceito.** Funciona no monitor principal, com um slider.
+> **Estado atual: em desenvolvimento.** Já dá para escurecer monitores e áreas da
+> tela, mas as escolhas ainda não são salvas ao fechar.
 
 ## Como usar
 
 1. Abra o `penumbra.exe`. Não precisa instalar nada.
-2. Arraste o slider para escurecer a tela, de 0% a 85%.
-3. Feche a janela para remover o filtro.
+2. Escolha onde o filtro fica:
+   - **Um monitor inteiro:** marque o monitor na lista.
+   - **Só um pedaço da tela:** clique em **Nova área** e arraste o mouse.
+3. Use o slider de cada linha para escurecer de 0% a 85%.
+4. Para mover uma área ou mudar o tamanho, clique em **Ajustar**, arraste a área
+   ou as bordas e aperte Enter.
+5. Feche a janela para remover todos os filtros.
+
+Onde uma área passa por cima de um monitor escurecido, vale o nível da área. Uma
+área em 0% deixa aquele pedaço claro e o resto escuro.
 
 O limite de 85% é proposital: a tela nunca fica totalmente preta.
 
@@ -31,7 +40,7 @@ SmartScreen na primeira vez.
 
 ## Próximos passos
 
-- [ ] Vários monitores, com controle individual e global
+- [ ] Controle global, para todos os filtros de uma vez
 - [ ] Ícone na bandeja do sistema
 - [ ] Atalhos globais personalizáveis, com atalho de emergência
 - [ ] Configurações salvas e início junto com o Windows
@@ -48,9 +57,15 @@ cargo build --release
 
 | Arquivo | Conteúdo |
 |---|---|
-| `src/level.rs` | Regras do nível de escurecimento, sem dependência do Windows |
-| `src/native/overlay.rs` | A janela do filtro |
-| `src/native/panel.rs` | A janela com o slider |
+| `src/level.rs` | Regras do nível de escurecimento |
+| `src/geometry.rs` | Cálculos com retângulos |
+| `src/native/panel.rs` | O painel de controle |
+| `src/native/overlay.rs` | A janela do filtro e o ajuste com o mouse |
+| `src/native/selector.rs` | A tela para desenhar uma área |
+| `src/native/monitors.rs` | A lista de monitores |
+
+`level.rs` e `geometry.rs` não dependem do Windows, então `cargo test` funciona
+em qualquer sistema.
 
 ## Licença
 
