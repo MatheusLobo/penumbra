@@ -1,6 +1,7 @@
 name: Release
 
-# Uma tag como v0.3.0 compila no Windows e publica o .zip.
+# Uma tag como v0.3.0 compila no Windows e publica o .zip. A tag pode vir de um
+# `git push` ou de uma versão criada na página do GitHub.
 on:
   push:
     tags: ["v*"]
@@ -20,21 +21,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
-      - name: Conferir se a tag bate com a versão
-        run: test "$TAG" = "v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - name: Empacotar
-        run: |
-          mkdir pacote
-          cp target/release/penumbra.exe LICENSE pacote/
-          7z a "penumbra-${TAG#v}.zip" ./pacote/*
-          sha256sum "penumbra-${TAG#v}.zip" > "penumbra-${TAG#v}.zip.sha256"
+      - run: ./.github/package.sh
+      - name: Conferir se a tag bate com a versão
+        run: test "$TAG" = "v$(cat dist/version)"
       - name: Publicar
         run: |
-          awk -v version="${TAG#v}" '
-            /^## / { found = ($2 == version); next }
-            found
-          ' CHANGELOG.md > notas.md
-          gh release create "$TAG" "penumbra-${TAG#v}.zip" "penumbra-${TAG#v}.zip.sha256" \
-            --title "Penumbra ${TAG#v}" --notes-file notas.md --verify-tag
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag \
+              --title "Penumbra ${TAG#v}" --notes-file dist/notes.md
+          fi
+          gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber
