@@ -3,6 +3,7 @@
 //! Normalmente o mouse passa direto por ela. Durante o ajuste ela recebe o
 //! mouse, para poder ser movida e redimensionada.
 
+use std::cell::Cell;
 use std::{io, mem, ptr};
 
 use windows_sys::w;
@@ -14,6 +15,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use super::{created, draw_hint, module_instance, point_from, register, texts};
 use crate::geometry::{Grip, Rect};
 use crate::level::Level;
+use crate::vision::Tone;
 
 /// Enviada ao painel quando a área muda de posição ou tamanho.
 pub const WM_OVERLAY_MOVED: u32 = WM_APP + 1;
@@ -30,6 +32,8 @@ const PASS_THROUGH: WINDOW_EX_STYLE = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
 
 pub struct Overlay {
     hwnd: HWND,
+    /// O fundo com que esta janela foi pintada por último.
+    brush: Cell<HBRUSH>,
 }
 
 pub fn register_class() -> io::Result<()> {
@@ -68,7 +72,10 @@ impl Overlay {
             // Sem isto o Windows trata a janela como app em tela cheia e pode
             // jogar a barra de tarefas para trás das outras janelas.
             SetPropW(hwnd, w!("NonRudeHWND"), 1 as _);
-            Ok(Self { hwnd })
+            Ok(Self {
+                hwnd,
+                brush: Cell::new(ptr::null_mut()),
+            })
         }
     }
 
@@ -95,14 +102,26 @@ impl Overlay {
     }
 
     /// Aplica o nível, ou esconde o filtro quando `level` é `None` ou 0%.
-    pub fn apply(&self, level: Option<Level>) {
+    /// `tone` são os ajustes de cor que o Windows aplica por cima do filtro.
+    pub fn apply(&self, level: Option<Level>, tone: Tone) {
         unsafe {
             let editing = is_editing(self.hwnd);
             let alpha = match level {
                 _ if editing => EDIT_ALPHA,
-                Some(level) => level.alpha(),
+                Some(level) => tone.overlay_alpha(level),
                 None => 0,
             };
+            // Com as cores invertidas, é o branco que escurece. O fundo é da
+            // classe: vale para todos os filtros, como a inversão.
+            let brush = if tone.is_inverted() {
+                GetStockObject(WHITE_BRUSH)
+            } else {
+                GetStockObject(BLACK_BRUSH)
+            };
+            if self.brush.replace(brush) != brush {
+                SetClassLongPtrW(self.hwnd, GCLP_HBRBACKGROUND, brush as _);
+                InvalidateRect(self.hwnd, ptr::null(), 1);
+            }
             SetLayeredWindowAttributes(self.hwnd, 0, alpha, LWA_ALPHA);
             ShowWindow(
                 self.hwnd,
@@ -255,6 +274,7 @@ unsafe fn paint_editing(hwnd: HWND) {
     let mut area: RECT = mem::zeroed();
     GetClientRect(hwnd, &mut area);
 
+    FillRect(dc, &area, GetStockObject(BLACK_BRUSH));
     let mut frame = area;
     for _ in 0..3 {
         FrameRect(dc, &frame, GetStockObject(WHITE_BRUSH));

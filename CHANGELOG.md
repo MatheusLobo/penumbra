@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- New "See better" tab, for the whole screen: contrast, brighten, vivid colors,
+  warm light, color blindness correction, inverted colors and grayscale.
+- These settings work together with dimming, and Ctrl + Alt + P pauses them too.
+
 ## 0.4.0
 
 - The app is now in English, and stays in Portuguese when Windows is in

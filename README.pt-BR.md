@@ -4,13 +4,14 @@
 
 Filtro escuro transparente para Windows 10 e 11. Ele escurece a tela além do
 que o brilho do Windows e do monitor permite, e você continua clicando em tudo
-normalmente.
+normalmente. Também muda contraste e cores para ajudar a enxergar melhor.
 
 [English](README.md)
 
 ![Painel do Penumbra com um monitor e duas áreas](assets/painel.png)
 
 - Escurece monitores inteiros ou só um pedaço da tela, cada um com seu nível.
+- Aumenta o contraste, ajuda no daltonismo, inverte as cores e mais.
 - Fica na bandeja e pode iniciar com o Windows.
 - É um `.exe` de menos de 1 MB, sem instalação e sem acesso à internet.
 
@@ -40,6 +41,28 @@ deste código.
    ou as bordas e aperte Enter.
 5. Aperte **Ctrl + Alt + P** para pausar ou retomar todos os filtros.
 
+### Enxergar melhor
+
+![Aba Enxergar melhor com contraste, luz quente e daltonismo ligados](assets/enxergar-melhor.png)
+
+A aba **Enxergar melhor** muda a tela inteira, em todos os monitores:
+
+| Ajuste | O que faz |
+|---|---|
+| Contraste | Separa melhor o claro do escuro |
+| Clarear | Mostra detalhes em imagens escuras |
+| Cores vivas | Deixa as cores mais fortes |
+| Luz quente | Menos azul, mais suave à noite |
+| Daltonismo | Leva a cor que você vê menos (vermelho, verde ou azul) para cores que você distingue |
+| Inverter cores | Fundo branco vira preto, e um link azul continua azul |
+| Tons de cinza | Tira as cores da tela |
+
+Dá para combinar os ajustes entre si e com o escurecimento. **Ctrl + Alt + P**
+também pausa estes ajustes. Eles são para conforto e não substituem um exame de
+vista.
+
+### Bom saber
+
 Fechar a janela só esconde o painel: o Penumbra continua na bandeja, ao lado do
 relógio. Clique no ícone da lua para abrir o painel, ou com o botão direito para
 ligar filtros, pausar ou sair.
@@ -63,6 +86,10 @@ O limite de 95% é proposital: a tela nunca fica totalmente preta.
 - O Menu Iniciar e a Central de Notificações do Windows 11 podem aparecer por
   cima do filtro.
 - A tela do UAC, a de bloqueio e jogos em tela cheia exclusiva não são escurecidos.
+- **Enxergar melhor** não pode valer só para um monitor ou uma área: o Windows
+  aplica as cores à tela inteira.
+- Não use **Enxergar melhor** junto com a Lupa ou os filtros de cor do Windows:
+  eles mudam as mesmas cores e podem entrar em conflito.
 - Capturas de tela podem sair escurecidas.
 
 ## Próximos passos
@@ -83,10 +110,13 @@ cargo build --release
 | Arquivo | Conteúdo |
 |---|---|
 | `src/level.rs` | Regras do nível de escurecimento |
+| `src/vision.rs` | Cálculos de cor da aba Enxergar melhor |
 | `src/geometry.rs` | Cálculos com retângulos |
 | `src/settings.rs` | As escolhas salvas em JSON |
 | `src/texts.rs` | Os textos da interface em cada idioma |
 | `src/native/panel.rs` | O painel de controle |
+| `src/native/vision_tab.rs` | A aba Enxergar melhor |
+| `src/native/effect.rs` | A aplicação das cores na tela inteira |
 | `src/native/tray.rs` | O ícone na bandeja e o menu dele |
 | `src/native/autostart.rs` | O início junto com o Windows |
 | `src/native/theme.rs` | Cores e desenho dos controles |
@@ -94,8 +124,8 @@ cargo build --release
 | `src/native/selector.rs` | A tela para desenhar uma área |
 | `src/native/monitors.rs` | A lista de monitores |
 
-`level.rs`, `geometry.rs` e `settings.rs` não dependem do Windows, então
-`cargo test` funciona em qualquer sistema.
+`level.rs`, `vision.rs`, `geometry.rs` e `settings.rs` não dependem do Windows,
+então `cargo test` funciona em qualquer sistema.
 
 Encontrou um problema ou tem uma ideia? Abra uma
 [issue](https://github.com/MatheusLobo/penumbra/issues). Para problemas, conte a

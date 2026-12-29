@@ -4,8 +4,16 @@
 //! escolha-a em [`Texts::for_language`].
 
 pub struct Texts {
-    pub title: &'static str,
-    pub subtitle: &'static str,
+    pub dim_tab: &'static str,
+    pub dim_subtitle: &'static str,
+    pub vision_tab: &'static str,
+    pub vision_subtitle: &'static str,
+    /// Nome e explicação de cada ajuste da aba "Enxergar melhor".
+    pub vision: [(&'static str, &'static str); 7],
+    /// Vermelho, verde e azul, na ordem de `WeakColor::ALL`.
+    pub weak_colors: [&'static str; 3],
+    pub vision_failed: &'static str,
+    pub selected: &'static str,
     pub monitor: &'static str,
     pub primary: &'static str,
     pub area: &'static str,
@@ -35,8 +43,22 @@ pub struct Texts {
 }
 
 const ENGLISH: Texts = Texts {
-    title: "What do you want to dim?",
-    subtitle: "Turn on a whole monitor, or create an area to dim just part of the screen.",
+    dim_tab: "Dim",
+    vision_tab: "See better",
+    vision_subtitle: "Adjusts the whole screen, on every monitor. Works together with dimming.",
+    vision: [
+        ("Contrast", "Sets light and dark further apart"),
+        ("Brighten", "Brings out detail in dark images"),
+        ("Vivid colors", "Makes colors stronger"),
+        ("Warm light", "Less blue, softer at night"),
+        ("Color blindness", "Pick the color you see least"),
+        ("Invert colors", "White backgrounds turn black"),
+        ("Grayscale", "Removes color from the screen"),
+    ],
+    weak_colors: ["Red", "Green", "Blue"],
+    vision_failed: "Windows did not accept the color change.",
+    selected: "selected",
+    dim_subtitle: "Turn on a whole monitor, or create an area to dim just part of the screen.",
     monitor: "Monitor",
     primary: "primary",
     area: "Area",
@@ -66,8 +88,23 @@ const ENGLISH: Texts = Texts {
 };
 
 const PORTUGUESE: Texts = Texts {
-    title: "O que você quer escurecer?",
-    subtitle: "Ligue um monitor inteiro ou crie uma área para escurecer só um pedaço da tela.",
+    dim_tab: "Escurecer",
+    vision_tab: "Enxergar melhor",
+    vision_subtitle:
+        "Ajusta a tela inteira, em todos os monitores. Funciona junto com o escurecimento.",
+    vision: [
+        ("Contraste", "Separa melhor o claro do escuro"),
+        ("Clarear", "Mostra detalhes em imagens escuras"),
+        ("Cores vivas", "Deixa as cores mais fortes"),
+        ("Luz quente", "Menos azul, mais suave à noite"),
+        ("Daltonismo", "Escolha a cor que você vê menos"),
+        ("Inverter cores", "Fundo branco vira preto"),
+        ("Tons de cinza", "Tira as cores da tela"),
+    ],
+    weak_colors: ["Vermelho", "Verde", "Azul"],
+    vision_failed: "O Windows não aceitou a mudança de cores.",
+    selected: "selecionado",
+    dim_subtitle: "Ligue um monitor inteiro ou crie uma área para escurecer só um pedaço da tela.",
     monitor: "Monitor",
     primary: "principal",
     area: "Área",
@@ -117,13 +154,13 @@ mod tests {
     #[test]
     fn portugues_so_para_quem_usa_portugues() {
         for (langid, title) in [
-            (0x0416, PORTUGUESE.title), // pt-BR
-            (0x0816, PORTUGUESE.title), // pt-PT
-            (0x0409, ENGLISH.title),    // en-US
-            (0x0c0a, ENGLISH.title),    // es-ES
-            (0x0411, ENGLISH.title),    // ja-JP
+            (0x0416, PORTUGUESE.dim_tab), // pt-BR
+            (0x0816, PORTUGUESE.dim_tab), // pt-PT
+            (0x0409, ENGLISH.dim_tab),    // en-US
+            (0x0c0a, ENGLISH.dim_tab),    // es-ES
+            (0x0411, ENGLISH.dim_tab),    // ja-JP
         ] {
-            assert_eq!(Texts::for_language(langid).title, title, "{langid:#06x}");
+            assert_eq!(Texts::for_language(langid).dim_tab, title, "{langid:#06x}");
         }
     }
 }

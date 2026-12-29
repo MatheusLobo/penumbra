@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::Rect;
 use crate::level::Level;
+use crate::vision::Vision;
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub monitors: Vec<MonitorFilter>,
     pub areas: Vec<AreaFilter>,
+    pub vision: Vision,
     /// A pessoa já viu o aviso de que fechar só esconde o painel.
     pub tray_hint_shown: bool,
 }
@@ -84,6 +86,10 @@ mod tests {
                 enabled: false,
                 level: Level::new(0),
             }],
+            vision: Vision {
+                invert: true,
+                ..Vision::default()
+            },
             tray_hint_shown: true,
         };
         settings.save(&path).unwrap();
@@ -91,6 +97,14 @@ mod tests {
         fs::write(&path, b"{ quebrado").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn arquivo_de_versao_antiga_mantem_as_escolhas() {
+        let json = r#"{"monitors":[],"areas":[],"tray_hint_shown":true}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        assert!(settings.tray_hint_shown);
+        assert_eq!(settings.vision, Vision::default());
     }
 
     #[test]

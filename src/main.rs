@@ -8,6 +8,7 @@ mod level;
 mod native;
 mod settings;
 mod texts;
+mod vision;
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
