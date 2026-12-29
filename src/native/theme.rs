@@ -33,6 +33,12 @@ pub enum Look {
     SwitchOn,
     /// Ligado, mas sem efeito enquanto os filtros estão pausados.
     SwitchPaused,
+    Tab,
+    TabSelected,
+    /// Opção escolhida e em uso, em cima de um cartão.
+    ChoiceOn,
+    /// Opção escolhida, mas com o ajuste desligado ou pausado.
+    ChoiceKept,
 }
 
 pub fn set_look(button: HWND, look: Look) {
@@ -45,7 +51,6 @@ pub fn set_look(button: HWND, look: Look) {
 }
 
 pub struct Fonts {
-    pub title: HFONT,
     pub strong: HFONT,
     pub normal: HFONT,
 }
@@ -70,7 +75,6 @@ impl Fonts {
                 CreateFontIndirectW(&font)
             };
             Self {
-                title: make(20, FW_SEMIBOLD),
                 strong: make(14, FW_SEMIBOLD),
                 normal: make(13, FW_NORMAL),
             }
@@ -80,7 +84,7 @@ impl Fonts {
 
 impl Drop for Fonts {
     fn drop(&mut self) {
-        for font in [self.title, self.strong, self.normal] {
+        for font in [self.strong, self.normal] {
             unsafe {
                 DeleteObject(font);
             }
@@ -157,6 +161,24 @@ pub unsafe fn rounded(dc: HDC, area: Rect, radius: i32, color: COLORREF, behind:
     }
 }
 
+/// Cartão com nome e explicação. `text_place` é a esquerda do texto, o topo do
+/// cartão e a largura do texto, em pixels de 96 DPI.
+pub unsafe fn card(
+    dc: HDC,
+    fonts: &Fonts,
+    dpi: i32,
+    area: Rect,
+    text_place: (i32, i32, i32),
+    name: &str,
+    detail: &str,
+) {
+    rounded(dc, area, 10 * dpi / 96, CARD, BACKGROUND);
+    let (left, top, width) = text_place;
+    let line = |y, height| super::panel::scaled(dpi, left, top + y, width, height);
+    text(dc, fonts.strong, TEXT, name, line(5, 20), DT_LEFT);
+    text(dc, fonts.normal, MUTED, detail, line(25, 18), DT_LEFT);
+}
+
 /// Desenha um botão ou interruptor (`WM_DRAWITEM`).
 pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
     let dc = item.hDC;
@@ -164,7 +186,9 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
     let look = GetWindowLongPtrW(item.hwndItem, GWLP_USERDATA);
     let is = |other: Look| look == other as isize;
     let switch = is(Look::SwitchOff) || is(Look::SwitchOn) || is(Look::SwitchPaused);
-    let on_card = switch || is(Look::OnCard);
+    let choice = is(Look::ChoiceOn) || is(Look::ChoiceKept);
+    let tab = is(Look::Tab) || is(Look::TabSelected);
+    let on_card = switch || choice || is(Look::OnCard);
     let behind = if on_card { CARD } else { BACKGROUND };
     let pressed = item.itemState & ODS_SELECTED != 0;
     let disabled = item.itemState & ODS_DISABLED != 0;
@@ -185,8 +209,14 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
         rounded(dc, face, round(2), behind, TEXT);
         face = inset(face, 1);
     }
-    let accent = (is(Look::Primary) || is(Look::SwitchOn)) && !disabled;
-    let base = if accent { ACCENT } else { NEUTRAL };
+    let accent = (is(Look::Primary) || is(Look::SwitchOn) || is(Look::ChoiceOn)) && !disabled;
+    let base = if accent {
+        ACCENT
+    } else if is(Look::Tab) {
+        BACKGROUND
+    } else {
+        NEUTRAL
+    };
     let color = if pressed {
         blend(base, behind, 64)
     } else {
@@ -217,15 +247,32 @@ pub unsafe fn draw_button(item: &DRAWITEMSTRUCT) {
         );
         return;
     }
+    if is(Look::TabSelected) {
+        let line = Rect {
+            left: face.left + face.width() / 4,
+            right: face.right - face.width() / 4,
+            top: face.bottom - (face.height() / 11).max(2),
+            ..face
+        };
+        fill(dc, line, ACCENT);
+    }
     let mut label = [0u16; 64];
     GetWindowTextW(item.hwndItem, label.as_mut_ptr(), label.len() as i32);
     let ink = match (accent, disabled) {
         (true, _) => ACCENT_TEXT,
         (_, true) => DISABLED_TEXT,
+        _ if is(Look::ChoiceKept) => ACCENT,
+        _ if is(Look::Tab) => MUTED,
         _ => TEXT,
     };
     let font = SendMessageW(item.hwndItem, WM_GETFONT, 0, 0) as HFONT;
-    text(dc, font, ink, &from_wide(&label), area, DT_CENTER);
+    let label = from_wide(&label);
+    // Depois dos dois-pontos vem o estado, só para leitores de tela.
+    let shown = match label.split_once(": ") {
+        Some((name, _)) if tab || choice || is(Look::OnCard) => name,
+        _ => &label,
+    };
+    text(dc, font, ink, shown, area, DT_CENTER);
 }
 
 /// Desenha o trilho e o marcador do slider (`NM_CUSTOMDRAW`).

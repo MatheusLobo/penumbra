@@ -1,12 +1,14 @@
 //! Camada Win32: janelas, mensagens e DPI.
 
 mod autostart;
+mod effect;
 mod monitors;
 mod overlay;
 mod panel;
 mod selector;
 mod theme;
 mod tray;
+mod vision_tab;
 
 use std::sync::OnceLock;
 use std::{io, mem, ptr};

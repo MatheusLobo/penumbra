@@ -1,4 +1,5 @@
-//! Painel de controle: um cartão por monitor e por área desenhada.
+//! Painel de controle, com duas abas: escurecer (um cartão por monitor e por
+//! área desenhada) e enxergar melhor (ajustes de cor da tela inteira).
 //! Fechar esta janela só a esconde; o programa continua na bandeja.
 
 use std::path::PathBuf;
@@ -12,14 +13,17 @@ use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use super::effect::ScreenEffect;
 use super::monitors::{self, Monitor};
 use super::overlay::{Overlay, MIN_SIZE, WM_OVERLAY_DONE, WM_OVERLAY_MOVED};
 use super::theme::{self, Fonts, Look};
 use super::tray::{self, Item, Tray, WM_TRAY};
+use super::vision_tab::{self, VisionTab};
 use super::{autostart, created, module_instance, register, selector, texts, wide};
 use crate::geometry::Rect;
 use crate::level::Level;
 use crate::settings::{AreaFilter, MonitorFilter, Settings};
+use crate::vision::{Tone, Vision};
 
 const CLASS_NAME: *const u16 = w!("Penumbra.Panel");
 const STYLE: WINDOW_STYLE =
@@ -39,14 +43,17 @@ const MONITOR_LEVEL: u8 = 50;
 const AREA_LEVEL: u8 = 70;
 
 // Medidas em pixels de 96 DPI; são escaladas para o DPI do monitor.
-const MARGIN: i32 = 20;
-const GAP: i32 = 8;
-const HEADER_HEIGHT: i32 = 74;
-const CARD_HEIGHT: i32 = 52;
-const CARD_GAP: i32 = 6;
-const SWITCH_WIDTH: i32 = 42;
-const SWITCH_HEIGHT: i32 = 24;
-const NAME_LEFT: i32 = MARGIN + 14 + SWITCH_WIDTH + 14;
+pub const MARGIN: i32 = 20;
+pub const GAP: i32 = 8;
+const TAB_TOP: i32 = 12;
+const TAB_WIDTH: i32 = 150;
+const TAB_HEIGHT: i32 = 34;
+const HEADER_HEIGHT: i32 = 82;
+pub const CARD_HEIGHT: i32 = 48;
+pub const CARD_GAP: i32 = 6;
+pub const SWITCH_WIDTH: i32 = 42;
+pub const SWITCH_HEIGHT: i32 = 24;
+pub const NAME_LEFT: i32 = MARGIN + 14 + SWITCH_WIDTH + 14;
 const NAME_WIDTH: i32 = 150;
 const SLIDER_LEFT: i32 = NAME_LEFT + NAME_WIDTH + GAP;
 const SLIDER_WIDTH: i32 = 200;
@@ -55,7 +62,7 @@ const PERCENT_WIDTH: i32 = 44;
 const BUTTONS_LEFT: i32 = PERCENT_LEFT + PERCENT_WIDTH + GAP;
 const BUTTON_WIDTH: i32 = 80;
 const BUTTON_HEIGHT: i32 = 30;
-const WIDTH: i32 = BUTTONS_LEFT + 2 * BUTTON_WIDTH + GAP + 14 + MARGIN;
+pub const WIDTH: i32 = BUTTONS_LEFT + 2 * BUTTON_WIDTH + GAP + 14 + MARGIN;
 const FOOTER_BUTTON_WIDTH: i32 = 150;
 const FOOTER_BUTTON_HEIGHT: i32 = 36;
 
@@ -66,11 +73,19 @@ const ID_PAUSE: usize = 11;
 const ID_AUTOSTART: usize = 12;
 const ID_OPEN: usize = 13;
 const ID_QUIT: usize = 14;
+const ID_DIM_TAB: usize = 15;
+const ID_VISION_TAB: usize = 16;
 const FIRST_ROW_ID: usize = 100;
 const IDS_PER_ROW: usize = 10;
 const ID_ENABLED: usize = 0;
 const ID_ADJUST: usize = 1;
 const ID_REMOVE: usize = 2;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Dim,
+    Vision,
+}
 
 enum Target {
     Monitor { device: String },
@@ -94,6 +109,16 @@ struct Row {
 /// Dados da janela, guardados em `GWLP_USERDATA` até `WM_NCDESTROY`.
 struct State {
     hwnd: HWND,
+    tab: Tab,
+    dim_tab: HWND,
+    vision_tab: HWND,
+    vision: Vision,
+    vision_controls: VisionTab,
+    effect: ScreenEffect,
+    /// O Windows recusou a última mudança de cores.
+    effect_failed: bool,
+    /// O efeito em uso, que muda a opacidade de cada filtro.
+    tone: Tone,
     /// Monitores primeiro, áreas depois. Em caso de sobreposição, vale a
     /// última linha ligada.
     rows: Vec<Row>,
@@ -165,6 +190,14 @@ pub fn open(visible: bool) -> io::Result<HWND> {
             .unwrap_or_default();
         let mut state = Box::new(State {
             hwnd,
+            tab: Tab::Dim,
+            dim_tab: button(hwnd, texts().dim_tab, ID_DIM_TAB, Look::TabSelected)?,
+            vision_tab: button(hwnd, texts().vision_tab, ID_VISION_TAB, Look::Tab)?,
+            vision_controls: VisionTab::new(hwnd, &settings.vision)?,
+            vision: settings.vision,
+            effect: ScreenEffect::default(),
+            effect_failed: false,
+            tone: Tone::NEUTRAL,
             rows: Vec::new(),
             new_area: button(hwnd, texts().new_area, ID_NEW_AREA, Look::Primary)?,
             pause: button(hwnd, texts().pause, ID_PAUSE, Look::Secondary)?,
@@ -222,40 +255,33 @@ impl Row {
         enabled: bool,
     ) -> io::Result<Self> {
         let is_area = matches!(target, Target::Area { .. });
-        unsafe {
-            let overlay = Overlay::new(rect, panel)?;
-            let switch = button(panel, &name, 0, Look::SwitchOff)?;
-            let slider = control(
-                panel,
-                TRACKBAR_CLASSW,
-                &format!("{}: {name}", texts().dimming),
-                WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH,
-                0,
-            )?;
-            SendMessageW(slider, TBM_SETRANGEMIN, 0, 0);
-            SendMessageW(slider, TBM_SETRANGEMAX, 0, Level::MAX as LPARAM);
-            SendMessageW(slider, TBM_SETPAGESIZE, 0, 10);
-            SendMessageW(slider, TBM_SETPOS, 1, level.percent() as LPARAM);
-            let buttons = if is_area {
-                Some((
-                    button(panel, texts().adjust, 0, Look::OnCard)?,
-                    button(panel, texts().remove, 0, Look::OnCard)?,
-                ))
-            } else {
-                None
-            };
-            Ok(Self {
-                target,
-                name,
-                overlay,
-                enabled,
-                level,
-                editing: false,
-                switch,
-                slider,
-                buttons,
-            })
-        }
+        let overlay = Overlay::new(rect, panel)?;
+        let switch = button(panel, &name, 0, Look::SwitchOff)?;
+        let slider = slider(
+            panel,
+            &format!("{}: {name}", texts().dimming),
+            Level::MAX,
+            level.percent(),
+        )?;
+        let buttons = if is_area {
+            Some((
+                button(panel, texts().adjust, 0, Look::OnCard)?,
+                button(panel, texts().remove, 0, Look::OnCard)?,
+            ))
+        } else {
+            None
+        };
+        Ok(Self {
+            target,
+            name,
+            overlay,
+            enabled,
+            level,
+            editing: false,
+            switch,
+            slider,
+            buttons,
+        })
     }
 
     fn controls(&self) -> impl Iterator<Item = HWND> {
@@ -287,7 +313,7 @@ impl Row {
     }
 
     /// Atualiza os controles e o filtro com o estado atual.
-    fn refresh(&self, paused: bool) {
+    fn refresh(&self, paused: bool, tone: Tone) {
         let look = match (self.enabled, paused) {
             (false, _) => Look::SwitchOff,
             (true, false) => Look::SwitchOn,
@@ -295,7 +321,7 @@ impl Row {
         };
         set_switch(self.switch, &self.name, look);
         self.overlay
-            .apply((self.enabled && !paused).then_some(self.level));
+            .apply((self.enabled && !paused).then_some(self.level), tone);
     }
 }
 
@@ -375,6 +401,7 @@ impl State {
             },
         )?);
         self.paused = false;
+        self.tab = Tab::Dim;
         self.refresh();
         self.apply_fonts();
         self.layout();
@@ -450,7 +477,31 @@ impl State {
         self.refresh();
     }
 
+    fn show_tab(&mut self, tab: Tab) {
+        if self.tab != tab {
+            self.tab = tab;
+            self.stop_editing();
+            self.refresh();
+            self.layout();
+            self.keep_on_screen();
+        }
+    }
+
     fn run_command(&mut self, id: usize) {
+        match id {
+            ID_DIM_TAB => return self.show_tab(Tab::Dim),
+            ID_VISION_TAB => return self.show_tab(Tab::Vision),
+            _ => {}
+        }
+        if self
+            .vision_controls
+            .run_command(id, &mut self.vision, self.paused)
+        {
+            self.paused = false;
+            self.refresh();
+            self.save();
+            return;
+        }
         if id == ID_PAUSE {
             self.toggle_pause();
             return;
@@ -496,21 +547,24 @@ impl State {
     }
 
     fn slider_moved(&mut self, slider: HWND) {
+        if self.vision_controls.slider_moved(slider, &mut self.vision) {
+            if mem::replace(&mut self.paused, false) {
+                self.refresh();
+            } else {
+                self.apply_vision();
+                self.repaint();
+            }
+            return;
+        }
         let Some(row) = self.rows.iter_mut().find(|row| row.slider == slider) else {
             return;
         };
-        let position = unsafe {
-            // O Windows só redesenha em volta do marcador; o trilho colorido
-            // precisa ser refeito inteiro.
-            InvalidateRect(slider, ptr::null(), 0);
-            SendMessageW(slider, TBM_GETPOS, 0, 0)
-        };
-        row.level = Level::new(u8::try_from(position).unwrap_or(0));
+        row.level = Level::new(slider_position(slider));
         // Mexer no slider de um filtro desligado liga o filtro.
         let was_on = mem::replace(&mut row.enabled, true) && !self.paused;
         self.paused = false;
         if was_on {
-            row.refresh(false);
+            row.refresh(false, self.tone);
             self.repaint();
         } else {
             self.refresh();
@@ -523,10 +577,41 @@ impl State {
         }
     }
 
-    fn refresh(&self) {
-        self.cut_overlaps();
+    /// Aplica as cores e os filtros. Os filtros dependem das cores, porque o
+    /// Windows aplica as cores por cima deles.
+    fn apply_vision(&mut self) {
+        let matrix = if self.paused {
+            None
+        } else {
+            self.vision.matrix()
+        };
+        let changed = matrix.is_some();
+        self.effect_failed = self.effect.apply(matrix).is_err();
+        self.tone = if changed && !self.effect_failed {
+            self.vision.tone()
+        } else {
+            Tone::NEUTRAL
+        };
+        self.vision_controls.refresh(&self.vision, self.paused);
         for row in &self.rows {
-            row.refresh(self.paused);
+            row.refresh(self.paused, self.tone);
+        }
+    }
+
+    fn refresh(&mut self) {
+        self.cut_overlaps();
+        self.apply_vision();
+        for (control, name, tab) in [
+            (self.dim_tab, texts().dim_tab, Tab::Dim),
+            (self.vision_tab, texts().vision_tab, Tab::Vision),
+        ] {
+            let selected = self.tab == tab;
+            let look = if selected {
+                Look::TabSelected
+            } else {
+                Look::Tab
+            };
+            set_choice(control, name, selected, look);
         }
         set_text(self.pause, self.pause_label());
         let look = if self.starts_with_windows {
@@ -569,6 +654,7 @@ impl State {
         };
         let mut settings = Settings {
             tray_hint_shown: self.tray_hint_shown,
+            vision: self.vision.clone(),
             ..Settings::default()
         };
         for row in &self.rows {
@@ -604,7 +690,19 @@ impl State {
     }
 
     fn footer_top(&self) -> i32 {
-        HEADER_HEIGHT + self.rows.len() as i32 * (CARD_HEIGHT + CARD_GAP) + 10
+        let cards = match self.tab {
+            Tab::Dim => self.rows.len(),
+            Tab::Vision => vision_tab::CARD_ROWS,
+        };
+        card_top(cards) + 10
+    }
+
+    /// Na aba de visão, Pausar ocupa o lugar de Nova área.
+    fn pause_left(&self) -> i32 {
+        match self.tab {
+            Tab::Dim => MARGIN + FOOTER_BUTTON_WIDTH + GAP,
+            Tab::Vision => MARGIN,
+        }
     }
 
     fn autostart_top(&self) -> i32 {
@@ -618,6 +716,26 @@ impl State {
             let area = scaled(dpi, x, y, width, height);
             MoveWindow(control, area.left, area.top, area.width(), area.height(), 1);
         };
+        let dimming = self.tab == Tab::Dim;
+        let show = |control: HWND, visible: bool| unsafe {
+            ShowWindow(control, if visible { SW_SHOWNA } else { SW_HIDE });
+        };
+        let dim_controls = self.rows.iter().flat_map(Row::controls);
+        for control in dim_controls.chain([self.new_area, self.autostart]) {
+            show(control, dimming);
+        }
+        for control in self.vision_controls.controls() {
+            show(control, !dimming);
+        }
+        place(self.dim_tab, MARGIN, TAB_TOP, TAB_WIDTH, TAB_HEIGHT);
+        let second_tab = MARGIN + TAB_WIDTH + GAP;
+        place(self.vision_tab, second_tab, TAB_TOP, TAB_WIDTH, TAB_HEIGHT);
+        self.vision_controls.layout(&place);
+        for slider in self.sliders() {
+            unsafe {
+                SendMessageW(slider, TBM_SETTHUMBLENGTH, (20 * dpi / 96) as WPARAM, 0);
+            }
+        }
         for (index, row) in self.rows.iter().enumerate() {
             let id = FIRST_ROW_ID + index * IDS_PER_ROW;
             let top = card_top(index);
@@ -631,9 +749,6 @@ impl State {
             );
             set_id(row.switch, id + ID_ENABLED);
             place(row.slider, SLIDER_LEFT, centered(30), SLIDER_WIDTH, 30);
-            unsafe {
-                SendMessageW(row.slider, TBM_SETTHUMBLENGTH, (20 * dpi / 96) as WPARAM, 0);
-            }
             if let Some((adjust, remove)) = row.buttons {
                 let y = centered(BUTTON_HEIGHT);
                 place(adjust, BUTTONS_LEFT, y, BUTTON_WIDTH, BUTTON_HEIGHT);
@@ -656,10 +771,9 @@ impl State {
             FOOTER_BUTTON_WIDTH,
             FOOTER_BUTTON_HEIGHT,
         );
-        let pause_left = MARGIN + FOOTER_BUTTON_WIDTH + GAP;
         place(
             self.pause,
-            pause_left,
+            self.pause_left(),
             y,
             FOOTER_BUTTON_WIDTH,
             FOOTER_BUTTON_HEIGHT,
@@ -674,7 +788,11 @@ impl State {
             SWITCH_WIDTH,
             SWITCH_HEIGHT,
         );
-        let height = card + CARD_HEIGHT + MARGIN;
+        let height = if dimming {
+            card + CARD_HEIGHT + MARGIN
+        } else {
+            y + FOOTER_BUTTON_HEIGHT + MARGIN
+        };
         unsafe {
             EnableWindow(self.new_area, i32::from(self.can_add_area()));
             let mut size = RECT::from(scaled(dpi, 0, 0, WIDTH, height));
@@ -716,12 +834,25 @@ impl State {
         }
     }
 
+    fn sliders(&self) -> impl Iterator<Item = HWND> + '_ {
+        let rows = self.rows.iter().map(|row| row.slider);
+        rows.chain(self.vision_controls.sliders())
+    }
+
     fn apply_fonts(&self) {
-        for control in self.rows.iter().flat_map(Row::controls).chain([
-            self.new_area,
-            self.pause,
-            self.autostart,
-        ]) {
+        for control in self
+            .rows
+            .iter()
+            .flat_map(Row::controls)
+            .chain(self.vision_controls.controls())
+            .chain([
+                self.dim_tab,
+                self.vision_tab,
+                self.new_area,
+                self.pause,
+                self.autostart,
+            ])
+        {
             unsafe {
                 SendMessageW(control, WM_SETFONT, self.fonts.strong as WPARAM, 1);
             }
@@ -753,32 +884,31 @@ impl State {
         let inner = WIDTH - 2 * MARGIN;
         let (muted, normal) = (theme::MUTED, self.fonts.normal);
         theme::fill(dc, client.into(), theme::BACKGROUND);
-        theme::text(
-            dc,
-            self.fonts.title,
-            theme::TEXT,
-            texts().title,
-            at(MARGIN, 12, inner, 28),
-            DT_LEFT,
-        );
-        let subtitle = texts().subtitle;
+        let dimming = self.tab == Tab::Dim;
+        let subtitle = if dimming {
+            texts().dim_subtitle
+        } else {
+            texts().vision_subtitle
+        };
         theme::text(
             dc,
             normal,
             muted,
             subtitle,
-            at(MARGIN, 40, inner, 22),
+            at(MARGIN, 52, inner, 22),
             DT_LEFT,
         );
 
-        for (index, row) in self.rows.iter().enumerate() {
+        if !dimming {
+            self.vision_controls
+                .paint(dc, dpi, &self.fonts, &self.vision, self.paused);
+        }
+        let rows = if dimming { &self.rows[..] } else { &[] };
+        for (index, row) in rows.iter().enumerate() {
             let top = card_top(index);
             let card = at(MARGIN, top, inner, CARD_HEIGHT);
-            theme::rounded(dc, card, 10 * dpi / 96, theme::CARD, theme::BACKGROUND);
-            let name = at(NAME_LEFT, top + 7, NAME_WIDTH, 20);
-            theme::text(dc, self.fonts.strong, theme::TEXT, &row.name, name, DT_LEFT);
-            let detail = at(NAME_LEFT, top + 27, NAME_WIDTH, 18);
-            theme::text(dc, normal, muted, &row.detail(), detail, DT_LEFT);
+            let place = (NAME_LEFT, top, NAME_WIDTH);
+            theme::card(dc, &self.fonts, dpi, card, place, &row.name, &row.detail());
             let active = row.enabled && !self.paused;
             let color = if active { theme::TEXT } else { muted };
             let percent = at(PERCENT_LEFT, top, PERCENT_WIDTH, CARD_HEIGHT);
@@ -787,12 +917,13 @@ impl State {
         }
 
         let tip = match (self.hotkey_works, self.paused) {
+            _ if self.effect_failed => texts().vision_failed,
             (true, false) => texts().tip_running,
             (true, true) => texts().tip_paused,
             (false, false) => texts().tip_hotkey_taken,
             (false, true) => texts().tip_paused_no_hotkey,
         };
-        let tip_left = MARGIN + 2 * (FOOTER_BUTTON_WIDTH + GAP) + GAP;
+        let tip_left = self.pause_left() + FOOTER_BUTTON_WIDTH + 2 * GAP;
         let tip_area = at(
             tip_left,
             self.footer_top(),
@@ -801,28 +932,13 @@ impl State {
         );
         theme::text(dc, normal, muted, tip, tip_area, DT_LEFT);
 
-        let top = self.autostart_top();
-        let card = at(MARGIN, top, inner, CARD_HEIGHT);
-        theme::rounded(dc, card, 10 * dpi / 96, theme::CARD, theme::BACKGROUND);
-        let width = WIDTH - MARGIN - 14 - NAME_LEFT;
-        let name = at(NAME_LEFT, top + 7, width, 20);
-        theme::text(
-            dc,
-            self.fonts.strong,
-            theme::TEXT,
-            texts().autostart,
-            name,
-            DT_LEFT,
-        );
-        let detail = texts().autostart_detail;
-        theme::text(
-            dc,
-            normal,
-            muted,
-            detail,
-            at(NAME_LEFT, top + 27, width, 18),
-            DT_LEFT,
-        );
+        if dimming {
+            let top = self.autostart_top();
+            let card = at(MARGIN, top, inner, CARD_HEIGHT);
+            let place = (NAME_LEFT, top, WIDTH - MARGIN - 14 - NAME_LEFT);
+            let (name, detail) = (texts().autostart, texts().autostart_detail);
+            theme::card(dc, &self.fonts, dpi, card, place, name, detail);
+        }
 
         BitBlt(screen, 0, 0, client.right, client.bottom, dc, 0, 0, SRCCOPY);
         SelectObject(dc, previous);
@@ -1054,11 +1170,11 @@ unsafe fn show_near_cursor(hwnd: HWND) {
     SetForegroundWindow(hwnd);
 }
 
-fn card_top(index: usize) -> i32 {
+pub fn card_top(index: usize) -> i32 {
     HEADER_HEIGHT + index as i32 * (CARD_HEIGHT + CARD_GAP)
 }
 
-fn scaled(dpi: i32, x: i32, y: i32, width: i32, height: i32) -> Rect {
+pub fn scaled(dpi: i32, x: i32, y: i32, width: i32, height: i32) -> Rect {
     let px = |value: i32| value * dpi / 96;
     Rect {
         left: px(x),
@@ -1090,14 +1206,31 @@ unsafe fn place_after(hwnd: HWND, other: HWND) {
     );
 }
 
-unsafe fn button(parent: HWND, text: &str, id: usize, look: Look) -> io::Result<HWND> {
-    let hwnd = control(
-        parent,
-        w!("BUTTON"),
-        text,
-        WS_TABSTOP | BS_OWNERDRAW as u32,
-        id,
-    )?;
+pub fn slider(parent: HWND, name: &str, max: u8, position: u8) -> io::Result<HWND> {
+    unsafe {
+        let style = WS_TABSTOP | TBS_NOTICKS | TBS_FIXEDLENGTH;
+        let slider = control(parent, TRACKBAR_CLASSW, name, style, 0)?;
+        SendMessageW(slider, TBM_SETRANGEMIN, 0, 0);
+        SendMessageW(slider, TBM_SETRANGEMAX, 0, max as LPARAM);
+        SendMessageW(slider, TBM_SETPAGESIZE, 0, 10);
+        SendMessageW(slider, TBM_SETPOS, 1, position as LPARAM);
+        Ok(slider)
+    }
+}
+
+/// Posição atual de um slider que acabou de ser movido.
+pub fn slider_position(slider: HWND) -> u8 {
+    unsafe {
+        // O Windows só redesenha em volta do marcador; o trilho colorido
+        // precisa ser refeito inteiro.
+        InvalidateRect(slider, ptr::null(), 0);
+        u8::try_from(SendMessageW(slider, TBM_GETPOS, 0, 0)).unwrap_or(0)
+    }
+}
+
+pub fn button(parent: HWND, text: &str, id: usize, look: Look) -> io::Result<HWND> {
+    let style = WS_TABSTOP | BS_OWNERDRAW as u32;
+    let hwnd = unsafe { control(parent, w!("BUTTON"), text, style, id)? };
     theme::set_look(hwnd, look);
     Ok(hwnd)
 }
@@ -1127,7 +1260,7 @@ unsafe fn control(
 }
 
 /// O texto da chave não aparece, mas é o que leitores de tela anunciam.
-fn set_switch(switch: HWND, name: &str, look: Look) {
+pub fn set_switch(switch: HWND, name: &str, look: Look) {
     let state = match look {
         Look::SwitchOn => texts().on,
         Look::SwitchPaused => texts().paused,
@@ -1135,6 +1268,16 @@ fn set_switch(switch: HWND, name: &str, look: Look) {
     };
     set_text(switch, &format!("{name}: {state}"));
     theme::set_look(switch, look);
+}
+
+/// Botão de uma escolha entre várias. O estado só é lido por leitores de tela.
+pub fn set_choice(button: HWND, name: &str, selected: bool, look: Look) {
+    if selected {
+        set_text(button, &format!("{name}: {}", texts().selected));
+    } else {
+        set_text(button, name);
+    }
+    theme::set_look(button, look);
 }
 
 fn set_text(control: HWND, text: &str) {
